@@ -1,14 +1,98 @@
-function App() {
+import { useEffect, useState } from 'react'
+import { Navigate, Route, Routes } from 'react-router-dom'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import type { Session } from '@supabase/supabase-js'
+import { Layout } from './components/Layout'
+import { Centered, Loading } from './components/ui'
+import { MemberContext } from './lib/auth'
+import { db, isConfigured, supabase } from './lib/supabase'
+import type { Member } from './lib/types'
+import Dashboard from './pages/Dashboard'
+import GigDetail from './pages/GigDetail'
+import GigsList from './pages/GigsList'
+import Inquiries from './pages/Inquiries'
+import InquiryDetail from './pages/InquiryDetail'
+import Login from './pages/Login'
+import RehearsalDetail from './pages/RehearsalDetail'
+import Rehearsals from './pages/Rehearsals'
+import RsvpPublic from './pages/RsvpPublic'
+import SetlistDetail from './pages/SetlistDetail'
+import Setlists from './pages/Setlists'
+import Settings from './pages/Settings'
+
+export default function App({ authError }: { authError: string | null }) {
+  if (!isConfigured) {
+    return (
+      <Centered title="Almost there">
+        <p>Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to .env.local and restart. The README explains where to find them.</p>
+      </Centered>
+    )
+  }
   return (
-    <div className="min-h-screen bg-bear-bg text-bear-text flex items-center justify-center">
-      <div className="text-center">
-        <h1 className="text-4xl font-semibold text-bear-amber mb-2">
-          Bearfeet HQ
-        </h1>
-        <p className="text-bear-muted text-sm">Setting up...</p>
-      </div>
-    </div>
+    <Routes>
+      <Route path="/rsvp/:token" element={<RsvpPublic />} />
+      <Route path="*" element={<PrivateApp authError={authError} />} />
+    </Routes>
   )
 }
 
-export default App
+function PrivateApp({ authError }: { authError: string | null }) {
+  const client = useQueryClient()
+  const [session, setSession] = useState<Session | null>()
+
+  useEffect(() => {
+    const { data } = supabase.auth.onAuthStateChange((event, next) => {
+      setSession(next)
+      if (event === 'SIGNED_OUT') client.clear()
+    })
+    return () => data.subscription.unsubscribe()
+  }, [client])
+
+  const userId = session?.user.id
+  const me = useQuery({
+    queryKey: ['me', userId],
+    enabled: Boolean(userId),
+    queryFn: async () => {
+      const id = await db.rpc<string | null>('claim_membership')
+      return id ? (await db.list<Member>('members', { id }))[0] : null
+    },
+  })
+
+  if (session === undefined) return <Loading />
+  if (!session) return <Login authError={authError} />
+  if (me.isPending) return <Loading />
+  if (!me.data) {
+    return (
+      <Centered title={me.isError ? 'Could not connect' : 'Not on the list yet'}>
+        <p>
+          {me.isError
+            ? me.error.message
+            : `${session.user.email} isn't a member of this band. Ask your band admin to add this email address.`}
+        </p>
+        <div className="mt-4 flex justify-center gap-2">
+          <button className="btn-plain" onClick={() => me.refetch()}>Try again</button>
+          <button className="btn-plain" onClick={() => supabase.auth.signOut()}>Log out</button>
+        </div>
+      </Centered>
+    )
+  }
+  return (
+    <MemberContext value={me.data}>
+      <Routes>
+        <Route element={<Layout />}>
+          <Route index element={<Dashboard />} />
+          <Route path="inquiries" element={<Inquiries />} />
+          <Route path="inquiries/:id" element={<InquiryDetail />} />
+          <Route path="gigs" element={<GigsList />} />
+          <Route path="gigs/:id" element={<GigDetail />} />
+          <Route path="rehearsals" element={<Rehearsals />} />
+          <Route path="rehearsals/:id" element={<RehearsalDetail />} />
+          <Route path="setlists" element={<Setlists />} />
+          <Route path="setlists/:id" element={<SetlistDetail />} />
+          <Route path="settings" element={<Settings />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
+      </Routes>
+    </MemberContext>
+  )
+}

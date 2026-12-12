@@ -1,0 +1,5 @@
+project_id = "bearfeet-hq"
+
+# The function checks band membership itself
+[functions.routing]
+verify_jwt = false

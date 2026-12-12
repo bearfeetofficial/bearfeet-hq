@@ -1,73 +1,83 @@
-# React + TypeScript + Vite
+# Bearfeet HQ
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Private band hub: gig requests from Gmail, one-tap availability links, reply drafts, gigs with
+payouts, rehearsals and setlists. React + Supabase, hosted for free as a static site.
 
-Currently, two official plugins are available:
+## Try it without any accounts
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```bash
+npm install
+npm run dev:db      # terminal 1: local stand-in for Supabase, forgets everything when stopped
+npm run dev:local   # terminal 2
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+Log in as `admin@example.test` or `bass@example.test` with any password. Distances are estimates and
+Google is off in this mode.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## Set up the real thing
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+### 1. Supabase
+
+1. Create a project at supabase.com.
+2. SQL Editor: paste and run `supabase/migrations/20261212000000_init.sql`.
+3. Add yourself as the first admin (use the email address you will log in with):
+   ```sql
+   insert into members (name, email, is_admin) values ('Your name', 'you@example.com', true);
+   ```
+4. Authentication > URL Configuration: set the Site URL to where the app will live, and add both that
+   URL and `http://localhost:5173/` to the redirect URLs.
+5. Leave "Confirm email" **on** (Authentication > Providers > Email). Membership is matched by
+   confirmed email address, so turning it off would let people claim a bandmate's address.
+6. Copy `.env.example` into `.env.local` and fill in the project URL and the anon/publishable key.
+
+Supabase's built-in email sender only allows a few messages per hour. Before inviting the whole band,
+connect your own SMTP sender under Authentication > Emails, or log in one by one and set passwords.
+
+Add the other members in the app under Settings. They log in with that same email address.
+
+### 2. Driving distances
+
+Create a free key at openrouteservice.org, then:
+
+```bash
+npx supabase login
+npx supabase link --project-ref YOUR-PROJECT-REF
+npx supabase secrets set ORS_API_KEY=your-key
+npx supabase functions deploy routing
 ```
+
+### 3. Gmail and Calendar
+
+1. console.cloud.google.com: create a project, enable the **Gmail API** and **Google Calendar API**.
+2. OAuth consent screen: External, keep it in **Testing**, and add your own Gmail address as test user.
+   That avoids Google's review. You will see an "unverified app" warning, which is expected.
+3. Credentials > OAuth client ID > Web application. Authorized JavaScript origins:
+   `http://localhost:5173` and your site, e.g. `https://bearfeetofficial.github.io`.
+4. Put the client ID in `.env.local` as `VITE_GOOGLE_CLIENT_ID`.
+5. In Gmail, make a filter that puts gig requests under the label `Gig-Requests`, or change the search
+   under Settings in the app.
+6. Bandmates share their calendar with you ("See only free/busy") and fill in their calendar ID.
+
+### 4. Publish
+
+```bash
+npm run deploy    # builds and pushes to the gh-pages branch
+```
+
+The three `VITE_` values end up in the public site. That is fine: they are identifiers, and the
+database rules decide who sees what. Never put the Supabase `service_role` key or the route key there.
+
+## Good to know
+
+- Only active members see anything. An account alone gives no access.
+- Every member can see everyone's address and IBAN, and can edit gigs. Only admins manage members,
+  band defaults, Gmail sync and reply drafts.
+- An availability link works for whoever has it, so it only ever shows that one request.
+- The calendar check looks from 3 hours before the start until the end (4 hours if unknown), or at the
+  whole day if there is no start time.
+- Uneven cents go to the first players in the list, so payouts always add up to the fee.
+
+## Code
+
+`npm test` runs the real migration in an embedded Postgres, including the access rules.
+Payout maths: `src/utils/payouts.ts`. Email parsing: `src/utils/inquiryParser.ts`.

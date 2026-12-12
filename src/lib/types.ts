@@ -1,0 +1,150 @@
+// Mirrors supabase/migrations/*_init.sql
+
+export interface BandSettings {
+  id: number
+  band_name: string
+  default_km_rate: number
+  default_band_cut_pct: number
+  gmail_query: string
+}
+
+export interface Member {
+  id: string
+  auth_user_id: string | null
+  name: string
+  email: string
+  role: string | null
+  is_admin: boolean
+  is_active: boolean
+  google_calendar_id: string | null
+  home_address: string | null
+  home_lat: number | null
+  home_lng: number | null
+  iban: string | null
+}
+
+export type InquiryStatus = 'new' | 'polling' | 'ready_to_reply' | 'accepted' | 'declined' | 'archived'
+
+export interface Inquiry {
+  id: string
+  gmail_thread_id: string | null
+  gmail_message_id: string | null
+  sender_name: string
+  sender_email: string
+  subject: string | null
+  raw_snippet: string | null
+  proposed_date: string
+  start_time: string | null
+  end_time: string | null
+  venue_name: string | null
+  venue_address: string | null
+  offered_fee: number | null
+  status: InquiryStatus
+  reply_draft_id: string | null
+  notes: string | null
+}
+
+export type CalendarStatus = 'free' | 'busy' | 'unknown'
+export type RsvpResponse = 'pending' | 'available' | 'unavailable' | 'tentative'
+
+export interface Rsvp {
+  id: string
+  inquiry_id: string
+  member_id: string
+  rsvp_token: string
+  calendar_status: CalendarStatus
+  response: RsvpResponse
+  comment: string | null
+}
+
+export interface PublicRsvp {
+  band_name: string
+  member_name: string
+  response: RsvpResponse
+  comment: string | null
+  is_open: boolean
+  proposed_date: string
+  start_time: string | null
+  end_time: string | null
+  venue_name: string | null
+  venue_address: string | null
+  offered_fee: number | null
+}
+
+export interface Setlist {
+  id: string
+  title: string
+  notes: string | null
+}
+
+export interface SetlistItem {
+  id: string
+  setlist_id: string
+  position: number
+  song_title: string
+  musical_key: string | null
+  bpm: number | null
+  duration_seconds: number | null
+  performance_notes: string | null
+}
+
+export interface Gig {
+  id: string
+  inquiry_id: string | null
+  title: string
+  gig_date: string
+  load_in_time: string | null
+  soundcheck_time: string | null
+  doors_time: string | null
+  set_start_time: string | null
+  set_end_time: string | null
+  venue_name: string
+  venue_address: string | null
+  venue_lat: number | null
+  venue_lng: number | null
+  contact_name: string | null
+  contact_phone: string | null
+  contact_email: string | null
+  gross_fee: number
+  km_rate: number
+  band_cut_pct: number
+  extra_expenses: number
+  extra_expenses_note: string | null
+  setlist_id: string | null
+  logistics_notes: string | null
+  status: 'confirmed' | 'completed' | 'cancelled'
+}
+
+export interface GigPayout {
+  id: string
+  gig_id: string
+  member_id: string
+  is_playing: boolean
+  carpool_with_member_id: string | null
+  round_trip_km: number
+  km_manually_overridden: boolean
+  travel_compensation: number
+  equal_pot_share: number
+  total_payout: number
+  is_paid: boolean
+}
+
+export interface Rehearsal {
+  id: string
+  title: string
+  rehearsal_date: string
+  start_time: string
+  end_time: string | null
+  location_name: string
+  location_address: string | null
+  setlist_id: string | null
+  rehearsal_plan: string | null
+}
+
+export interface Attendance {
+  id: string
+  rehearsal_id: string
+  member_id: string
+  status: 'attending' | 'absent' | 'late'
+  note: string | null
+}

@@ -1,0 +1,142 @@
+// A stand-in for Supabase, for trying the app without any accounts: real Postgres
+// with the real migration and row-level security, behind the small part of the
+// Supabase HTTP API this app uses. Development only: login accepts any password,
+// routes are straight-line estimates, and data disappears when you stop it.
+import { createServer } from 'node:http'
+import { as, createDb } from './pglite.mjs'
+
+const PORT = 54321
+const db = await createDb()
+const ADMIN = '00000000-0000-4000-8000-000000000001'
+await db.exec(`
+  insert into auth.users values
+    ('${ADMIN}', 'admin@example.test', now()),
+    ('00000000-0000-4000-8000-000000000002', 'bass@example.test', now()),
+    ('00000000-0000-4000-8000-000000000003', 'stranger@example.test', now());
+  insert into members (name, email, role, is_admin, home_address, home_lat, home_lng) values
+    ('Alex', 'admin@example.test', 'Guitar', true, 'Korenmarkt, Gent', 51.0546, 3.7219),
+    ('Billie', 'bass@example.test', 'Double bass', false, 'Markt, Brugge', 51.2089, 3.2242),
+    ('Charlie', 'vocals@example.test', 'Vocals', false, null, null, null);
+  insert into setlists (title) values ('Summer set');
+  insert into setlist_items (setlist_id, position, song_title, musical_key, bpm, duration_seconds)
+    select id, 1, 'First Song', 'G', 110, 215 from setlists union all
+    select id, 2, 'Second Song', 'Am', 92, 260 from setlists;
+  insert into gig_inquiries (sender_name, sender_email, subject, raw_snippet, proposed_date, start_time, end_time, venue_name, venue_address, offered_fee)
+    values ('Robin Peeters', 'robin@example.test', 'Summer party', 'Would you like to play at our summer party?',
+      current_date + 60, '20:00', '22:00', 'De Zaal', 'Grote Markt, Antwerpen', 850);
+  insert into rehearsals (rehearsal_date, start_time, end_time, location_name)
+    values (current_date + 7, '19:30', '22:00', 'The Shed');
+`)
+
+const ident = (s) => {
+  if (!/^[a-z_]+$/.test(s)) throw new Error(`bad identifier ${s}`)
+  return `"${s}"`
+}
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url')
+
+function session(user) {
+  const exp = Math.floor(Date.now() / 1000) + 86400
+  return {
+    access_token: `${b64({ alg: 'none', typ: 'JWT' })}.${b64({ sub: user.id, exp, role: 'authenticated' })}.${b64('local')}`,
+    token_type: 'bearer', expires_in: 86400, expires_at: exp, refresh_token: user.id,
+    user: { id: user.id, email: user.email, aud: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() },
+  }
+}
+function userId(req) {
+  try {
+    return JSON.parse(Buffer.from(req.headers.authorization.split('.')[1], 'base64url')).sub
+  } catch {
+    return null
+  }
+}
+
+async function rest(req, url, body) {
+  const path = url.pathname.replace('/rest/v1/', '')
+  const uid = userId(req)
+  if (path.startsWith('rpc/')) {
+    const names = Object.keys(body)
+    const values = names.map((n) => (body[n] && typeof body[n] === 'object' ? JSON.stringify(body[n]) : body[n]))
+    const args = names.map((n, i) => `${ident(n)} => $${i + 1}`).join(', ')
+    const { rows } = await as(db, uid, (tx) => tx.query(`select to_json(${ident(path.slice(4))}(${args})) as r`, values))
+    return rows[0].r
+  }
+  const table = ident(path)
+  const params = []
+  const conditions = []
+  for (const [k, v] of url.searchParams) {
+    if (['select', 'order', 'columns', 'on_conflict'].includes(k)) continue
+    if (!v.startsWith('eq.')) throw new Error(`filter ${v} is not supported by the local server`)
+    params.push(v.slice(3))
+    conditions.push(`${ident(k)}::text = $${params.length}`)
+  }
+  const where = conditions.length ? `where ${conditions.join(' and ')}` : ''
+  let sql
+  if (req.method === 'GET') {
+    const order = url.searchParams.get('order')
+    sql = `select * from ${table} ${where} ${order ? `order by ${ident(order.split('.')[0])}` : ''}`
+  } else if (req.method === 'DELETE') {
+    sql = `delete from ${table} ${where} returning *`
+  } else {
+    const list = Array.isArray(body) ? body : [body]
+    const cols = Object.keys(list[0]).map(ident).join(', ')
+    params.push(JSON.stringify(list))
+    const source = `select ${cols} from json_populate_recordset(null::${table}, $${params.length})`
+    if (req.method === 'PATCH') {
+      sql = `update ${table} set (${cols}) = (${source}) ${where} returning *`
+    } else {
+      const conflict = url.searchParams.get('on_conflict')
+      const updates = Object.keys(list[0]).map((c) => `${ident(c)} = excluded.${ident(c)}`).join(', ')
+      sql = `insert into ${table} (${cols}) ${source} ${conflict ? `on conflict (${conflict.split(',').map(ident)}) do update set ${updates}` : ''} returning *`
+    }
+  }
+  // As JSON, so numbers and dates look the way PostgREST sends them
+  const { rows } = await as(db, uid, (tx) => tx.query(`with t as (${sql}) select coalesce(json_agg(t), '[]') as r from t`, params))
+  if (req.headers.accept?.includes('vnd.pgrst.object')) {
+    if (rows[0].r.length !== 1) throw new Error('Cannot coerce the result to a single JSON object')
+    return rows[0].r[0]
+  }
+  return rows[0].r
+}
+
+async function handle(req, url, body) {
+  const p = url.pathname
+  if (p.startsWith('/rest/v1/')) return rest(req, url, body)
+  if (p === '/auth/v1/token') {
+    const key = url.searchParams.get('grant_type') === 'refresh_token' ? ['id', body.refresh_token] : ['email', body.email]
+    const { rows } = await db.query(`select id, email from auth.users where ${key[0]}::text = $1`, [key[1]])
+    if (!rows[0]) throw new Error('Invalid login credentials')
+    return session(rows[0])
+  }
+  if (p === '/auth/v1/user') {
+    const { rows } = await db.query('select id, email from auth.users where id = $1', [userId(req)])
+    return session(rows[0]).user
+  }
+  if (p === '/auth/v1/logout') return {}
+  if (p === '/functions/v1/routing') {
+    if (body.action === 'geocode') return { lat: 51.2213, lng: 4.4005 }
+    const rad = Math.PI / 180
+    const dx = (body.to.lng - body.from.lng) * rad * Math.cos(body.from.lat * rad)
+    return { km: Math.hypot(dx, (body.to.lat - body.from.lat) * rad) * 6371 * 1.25 }
+  }
+  throw new Error(`${p} is not supported by the local server`)
+}
+
+createServer(async (req, res) => {
+  const headers = {
+    'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*, authorization',
+    'Access-Control-Allow-Methods': '*', 'Content-Type': 'application/json',
+  }
+  if (req.method === 'OPTIONS') return res.writeHead(204, headers).end()
+  try {
+    let raw = ''
+    for await (const chunk of req) raw += chunk
+    const result = await handle(req, new URL(req.url, 'http://localhost'), raw ? JSON.parse(raw) : {})
+    res.writeHead(200, headers).end(JSON.stringify(result ?? null))
+  } catch (e) {
+    console.error(req.method, req.url, e.message)
+    res.writeHead(400, headers).end(JSON.stringify({ message: e.message, msg: e.message, code: 'local' }))
+  }
+}).listen(PORT, 'localhost', () => {
+  console.log(`Local Supabase stand-in on http://localhost:${PORT}`)
+  console.log('Log in as admin@example.test or bass@example.test, with any password.')
+})

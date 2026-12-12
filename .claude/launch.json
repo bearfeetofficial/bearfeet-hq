@@ -1,0 +1,7 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "db", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev:db"], "port": 54321 },
+    { "name": "app", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev:local"], "port": 5173 }
+  ]
+}

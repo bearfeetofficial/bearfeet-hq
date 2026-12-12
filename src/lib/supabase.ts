@@ -1,0 +1,49 @@
+import { createClient } from '@supabase/supabase-js'
+
+const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
+const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
+
+export const isConfigured = Boolean(url && key)
+
+// Implicit flow, not PKCE: a magic link must also work when the mail app opens
+// it in a different browser than the one that asked for it.
+export const supabase = createClient(url || 'http://localhost', key || 'missing', {
+  auth: { flowType: 'implicit' },
+})
+
+interface Result {
+  data: unknown
+  error: { message: string } | null
+}
+
+async function unwrap<T>(query: PromiseLike<Result>): Promise<T> {
+  const { data, error } = await query
+  if (error) throw new Error(error.message)
+  return data as T
+}
+
+type Filter = Record<string, string>
+
+export const db = {
+  list<T>(table: string, filter: Filter = {}, order?: string) {
+    let query = supabase.from(table).select('*').match(filter)
+    if (order) query = query.order(order)
+    return unwrap<T[]>(query)
+  },
+  insert<T>(table: string, row: Partial<T>) {
+    return unwrap<T>(supabase.from(table).insert(row as never).select().single())
+  },
+  /** Fails when nothing was updated, e.g. because row-level security hid the row. */
+  update<T>(table: string, id: string | number, changes: Partial<T>) {
+    return unwrap<T>(supabase.from(table).update(changes as never).eq('id', id).select().single())
+  },
+  upsert<T>(table: string, rows: Partial<T>[], onConflict: string) {
+    return unwrap<null>(supabase.from(table).upsert(rows as never, { onConflict }))
+  },
+  remove(table: string, id: string) {
+    return unwrap<unknown>(supabase.from(table).delete().eq('id', id).select().single())
+  },
+  rpc<T>(fn: string, args: Record<string, unknown> = {}) {
+    return unwrap<T>(supabase.rpc(fn, args))
+  },
+}

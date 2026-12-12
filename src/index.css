@@ -4,46 +4,32 @@
   --color-bear-bg: #0e0e10;
   --color-bear-bg2: #16161a;
   --color-bear-bg3: #1e1e24;
-  --color-bear-bg4: #26262e;
+  --color-bear-bg4: #2a2a33;
   --color-bear-amber: #e8c547;
-  --color-bear-amber2: #f0a050;
   --color-bear-text: #f0ede8;
-  --color-bear-muted: #9e9b95;
-  --color-bear-subtle: #5a5855;
-  --color-bear-green: #4caf7d;
-  --color-bear-red: #e05555;
-  --color-bear-blue: #5b9cf6;
-  --color-bear-purple: #a78bfa;
-  --color-bear-teal: #2dd4bf;
-  --color-bear-border: rgba(255,255,255,0.07);
-  --color-bear-border2: rgba(255,255,255,0.13);
-
-  --font-sans: 'Inter', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', monospace;
+  --color-bear-muted: #a8a59f;
+  --color-bear-green: #5cc08d;
+  --color-bear-red: #f07575;
+  --color-bear-blue: #7bb0fa;
+  --color-bear-border: rgba(255, 255, 255, 0.1);
 }
 
-* {
-  box-sizing: border-box;
+@layer base {
+  body {
+    @apply bg-bear-bg text-bear-text antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button:not(:disabled), summary { cursor: pointer; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-bear-amber; }
 }
 
-html, body, #root {
-  height: 100%;
-  margin: 0;
-  padding: 0;
-  background-color: #0e0e10;
-  color: #f0ede8;
-  font-family: var(--font-sans);
-  -webkit-tap-highlight-color: transparent;
-}
-
-/* Scrollbar styling */
-::-webkit-scrollbar {
-  width: 4px;
-}
-::-webkit-scrollbar-track {
-  background: #0e0e10;
-}
-::-webkit-scrollbar-thumb {
-  background: #26262e;
-  border-radius: 2px;
+@layer components {
+  /* 16px text on phones: anything smaller makes iOS zoom in on focus */
+  .input { @apply w-full min-w-0 rounded-lg border border-bear-border bg-bear-bg3 px-3 py-2 text-base text-bear-text placeholder:text-bear-muted/70 disabled:opacity-60 sm:text-sm; }
+  .btn, .btn-primary, .btn-plain, .btn-danger { @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50; }
+  .btn-primary { @apply bg-bear-amber text-bear-bg hover:bg-bear-amber/85; }
+  .btn-plain { @apply bg-bear-bg4 text-bear-text hover:bg-bear-bg4/70; }
+  .btn-danger { @apply text-bear-red hover:bg-bear-red/10; }
+  .card { @apply rounded-xl border border-bear-border bg-bear-bg2 p-4 sm:p-5; }
+  .link { @apply text-bear-amber underline-offset-4 hover:underline; }
 }
