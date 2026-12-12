@@ -74,7 +74,7 @@ function Attendances({ rehearsalId }: { rehearsalId: string }) {
   return (
     <Section title="Who's coming?">
       <ul className="grid gap-3">
-        {members.filter((m) => m.is_active || statusOf(m.id)).map((m) => (
+        {members.filter((m) => (m.is_active && !m.is_substitute) || statusOf(m.id)).map((m) => (
           <li key={m.id} className="grid grid-cols-[1fr_10rem] items-center gap-3">
             <span>{m.name}</span>
             <Select label={`Attendance of ${m.name}`} hideLabel disabled={busy || attendance.isPending} value={statusOf(m.id)?.status ?? ''}

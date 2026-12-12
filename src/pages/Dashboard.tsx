@@ -48,11 +48,11 @@ export default function Dashboard() {
       )}
       {me.is_admin && ready.length > 0 && (
         <section className="mb-8">
-          <h2 className="mb-3 font-semibold">Everyone answered</h2>
+          <h2 className="mb-3 font-semibold">Ready to reply</h2>
           <div className="grid gap-2">
             {ready.map((i) => (
               <RowLink key={i.id} to={`/inquiries/${i.id}`} title={i.venue_name ?? i.subject ?? i.sender_name} subtitle={shortDate(i.proposed_date)}>
-                <Badge tone="green">Ready to reply</Badge>
+                <Badge tone="green">Reply</Badge>
               </RowLink>
             ))}
           </div>

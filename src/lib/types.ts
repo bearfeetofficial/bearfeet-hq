@@ -1,4 +1,4 @@
-// Mirrors supabase/migrations/*_init.sql
+// Mirrors supabase/migrations
 
 export interface BandSettings {
   id: number
@@ -6,6 +6,8 @@ export interface BandSettings {
   default_km_rate: number
   default_band_cut_pct: number
   gmail_query: string
+  min_players: number
+  reply_notes: string | null
 }
 
 export interface Member {
@@ -16,6 +18,8 @@ export interface Member {
   role: string | null
   is_admin: boolean
   is_active: boolean
+  is_essential: boolean
+  is_substitute: boolean
   google_calendar_id: string | null
   home_address: string | null
   home_lat: number | null

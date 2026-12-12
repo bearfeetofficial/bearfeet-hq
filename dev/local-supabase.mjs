@@ -17,12 +17,14 @@ await db.exec(`
     ('Alex', 'admin@example.test', 'Guitar', true, 'Korenmarkt, Gent', 51.0546, 3.7219),
     ('Billie', 'bass@example.test', 'Double bass', false, 'Markt, Brugge', 51.2089, 3.2242),
     ('Charlie', 'vocals@example.test', 'Vocals', false, null, null, null);
+  insert into members (name, email, role, is_substitute) values ('Dana', 'sub@example.test', 'Double bass', true);
+  update members set is_essential = true where name = 'Charlie';
   insert into setlists (title) values ('Summer set');
   insert into setlist_items (setlist_id, position, song_title, musical_key, bpm, duration_seconds)
     select id, 1, 'First Song', 'G', 110, 215 from setlists union all
     select id, 2, 'Second Song', 'Am', 92, 260 from setlists;
   insert into gig_inquiries (sender_name, sender_email, subject, raw_snippet, proposed_date, start_time, end_time, venue_name, venue_address, offered_fee)
-    values ('Robin Peeters', 'robin@example.test', 'Summer party', 'Would you like to play at our summer party?',
+    values ('Robin Peeters', 'robin@example.test', 'Summer party', 'Beste, wij zoeken een band voor ons zomerfeest. Zouden jullie graag komen spelen? Met vriendelijke groeten, Robin',
       current_date + 60, '20:00', '22:00', 'De Zaal', 'Grote Markt, Antwerpen', 850);
   insert into rehearsals (rehearsal_date, start_time, end_time, location_name)
     values (current_date + 7, '19:30', '22:00', 'The Shed');
@@ -118,6 +120,7 @@ async function handle(req, url, body) {
     const dx = (body.to.lng - body.from.lng) * rad * Math.cos(body.from.lat * rad)
     return { km: Math.hypot(dx, (body.to.lat - body.from.lat) * rad) * 6371 * 1.25 }
   }
+  if (p === '/functions/v1/reply') return { text: `(Example text: the local version has no AI. Asked for: ${body.kind}, ${body.language}${body.note ? `, ${body.note}` : ''})` }
   throw new Error(`${p} is not supported by the local server`)
 }
 

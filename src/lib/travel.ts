@@ -1,4 +1,4 @@
-import { db, supabase } from './supabase'
+import { callFunction, db } from './supabase'
 import { payoutRows } from '../utils/payoutRows'
 import type { Gig, GigPayout, Member } from './types'
 
@@ -7,14 +7,8 @@ interface Point {
   lng: number
 }
 
-async function routing<T>(body: Record<string, unknown>): Promise<T> {
-  const { data, error } = await supabase.functions.invoke('routing', { body })
-  if (error) {
-    const response = (error as { context?: unknown }).context
-    const detail = response instanceof Response ? await response.json().catch(() => null) : null
-    throw new Error(detail?.error ?? 'The route service is not available')
-  }
-  return data as T
+function routing<T>(body: Record<string, unknown>): Promise<T> {
+  return callFunction<T>('routing', body, 'The route service is not available')
 }
 
 export function geocode(address: string): Promise<Point | null> {

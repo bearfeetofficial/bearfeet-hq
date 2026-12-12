@@ -29,10 +29,11 @@ function GigEditor({ gig, payouts, members, reload }: { gig: Gig; payouts: GigPa
   const [g, setG] = useState(gig)
   const [players, setPlayers] = useState<PayoutRow[]>(() => [
     ...payouts,
-    ...members.filter((m) => m.is_active && !payouts.some((p) => p.member_id === m.id)).map((m) => emptyPayoutRow(gig.id, m.id)),
+    ...members.filter((m) => m.is_active && !m.is_substitute && !payouts.some((p) => p.member_id === m.id)).map((m) => emptyPayoutRow(gig.id, m.id)),
   ])
   const money = payoutRows(g, players, members)
   const nameOf = (id: string) => members.find((m) => m.id === id)?.name ?? '?'
+  const otherSubs = members.filter((m) => m.is_active && m.is_substitute && !players.some((p) => p.member_id === m.id))
 
   const set = (key: keyof Gig) => (value: string) => setG({ ...g, [key]: value || null })
   const setPlayer = (memberId: string, changes: Partial<PayoutRow>) =>
@@ -162,6 +163,14 @@ function GigEditor({ gig, payouts, members, reload }: { gig: Gig; payouts: GigPa
           })}
         </ul>
 
+        {otherSubs.length > 0 && (
+          <div className="mb-5 max-w-xs">
+            <Select label="Add a substitute" value="" onChange={(memberId) => setPlayers([...players, emptyPayoutRow(g.id, memberId)])}>
+              <option value="" disabled>Choose…</option>
+              {otherSubs.map((m) => <option key={m.id} value={m.id}>{[m.name, m.role].filter(Boolean).join(', ')}</option>)}
+            </Select>
+          </div>
+        )}
         {money.warnings.map((w) => <p key={w} role="alert" className="mb-3 text-sm text-bear-amber">{w}</p>)}
         <dl className="ml-auto grid max-w-xs grid-cols-2 gap-y-1 text-sm tabular-nums [&_dd]:text-right [&_dt]:text-bear-muted">
           <dt>Fee</dt><dd>{euro(g.gross_fee)}</dd>

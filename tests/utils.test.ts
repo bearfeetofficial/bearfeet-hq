@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { calculateGigPayouts, type PlayerPayoutInput } from '../src/utils/payouts'
 import { parseInquiry } from '../src/utils/inquiryParser'
+import { detectLanguage } from '../src/utils/language'
+import { judgeLineup } from '../src/utils/lineup'
+import { replyText } from '../src/utils/messageTemplates'
+import type { Inquiry, Member, Rsvp, RsvpResponse } from '../src/lib/types'
 
 const p = (id: string, km = 0, extra: Partial<PlayerPayoutInput> = {}): PlayerPayoutInput => ({
   memberId: id, name: id, isPlaying: true, carpoolWithMemberId: null, roundTripKm: km, ...extra,
@@ -45,5 +49,40 @@ describe('inquiry parser', () => {
     ['We love your music, 31/02/2027', null, null, null, null],
   ])('%s', (text, date, startTime, endTime, fee) => {
     expect(parseInquiry(text, today)).toEqual({ date, startTime, endTime, fee })
+  })
+})
+
+describe('lineup', () => {
+  const judge = (answers: Record<string, RsvpResponse>, min = 2) =>
+    judgeLineup(
+      Object.entries(answers).map(([member_id, response]) => ({ member_id, response }) as Rsvp),
+      Object.keys(answers).map((id) => ({ id, name: id, is_essential: id === 'Eva', is_substitute: id === 'Sub' }) as Member),
+      min,
+    ).verdict
+  it.each<[string, Record<string, RsvpResponse>, number]>([
+    ['complete', { Eva: 'available', Bob: 'available', Cas: 'available' }, 2],
+    ['impossible', { Eva: 'unavailable', Bob: 'pending', Cas: 'available' }, 2],
+    ['waiting', { Eva: 'available', Bob: 'pending', Cas: 'unavailable' }, 2],
+    ['reduced', { Eva: 'available', Bob: 'unavailable', Cas: 'available' }, 2],
+    ['too_few', { Eva: 'available', Bob: 'unavailable', Cas: 'available' }, 3],
+    ['complete', { Eva: 'available', Bob: 'unavailable', Cas: 'available', Sub: 'available' }, 3],
+    ['unsure', { Eva: 'tentative', Bob: 'available', Cas: 'available' }, 2],
+  ])('%s: %j', (verdict, answers, min) => expect(judge(answers, min)).toBe(verdict))
+})
+
+describe('replies', () => {
+  it.each([
+    ['Beste, wij zoeken een band voor ons feest op 5 juni. Kunnen jullie komen?', 'nl'],
+    ['Hi, would you be free to play at our wedding on June 5th?', 'en'],
+    ['Bonjour, nous cherchons un groupe pour notre mariage. Merci !', 'fr'],
+    [null, 'nl'],
+  ])('%s', (text, language) => expect(detectLanguage(text)).toBe(language))
+
+  it('writes Dutch dates and leaves out an email address as name', () => {
+    const inquiry = { sender_name: 'r@x.be', proposed_date: '2027-06-12', start_time: '20:00', end_time: null, venue_name: 'De Zaal', offered_fee: null } as Inquiry
+    const text = replyText('accept', inquiry, 'Bearfeet', 'nl')
+    expect(text).toMatch(/^Dag,\n/)
+    expect(text).toContain('zaterdag 12 juni 2027 in De Zaal (20:00)')
+    expect(text).toContain('budget')
   })
 })

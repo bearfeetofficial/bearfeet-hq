@@ -84,6 +84,56 @@ describe('RSVP links', () => {
   })
 })
 
+describe('essential members and substitutes', () => {
+  const id = async (name: string) => (await db.query('select id from members where name = $1', [name])).rows[0].id
+  const inquiry = async () => (await db.query('select id, status from gig_inquiries')).rows[0]
+  const answer = async (name: string, response: string) => {
+    const t = (await db.query('select rsvp_token t from inquiry_rsvps where member_id = $1', [await id(name)])).rows[0].t
+    await q(null, 'select submit_rsvp_by_token($1, $2)', [t, response])
+  }
+  beforeEach(() => db.exec(`
+    update members set is_essential = true where name = 'Ann';
+    insert into members (name, email, is_substitute) values ('Sam', 'eve@test.dev', true)`))
+
+  it('settles a request when an essential member says no, and reopens it when they change their mind', async () => {
+    await answer('Ann', 'unavailable')
+    expect((await inquiry()).status).toBe('ready_to_reply')
+    await expect(q(ADMIN, 'select confirm_inquiry($1)', [(await inquiry()).id])).rejects.toThrow(/Not possible without Ann/)
+    expect(await q(ADMIN, 'select id from gigs')).toEqual([])
+    await answer('Ann', 'available')
+    expect((await inquiry()).status).toBe('polling')
+  })
+
+  it('asks substitutes only when added, and lets them play only after a yes', async () => {
+    expect(await q(ADMIN, 'select id from inquiry_rsvps')).toHaveLength(2)
+    await q(ADMIN, 'insert into inquiry_rsvps (inquiry_id, member_id) values ($1, $2)', [(await inquiry()).id, await id('Sam')])
+    await answer('Ann', 'available')
+    await answer('Bob', 'unavailable')
+    expect((await inquiry()).status).toBe('polling')
+    await answer('Sam', 'available')
+    expect((await inquiry()).status).toBe('ready_to_reply')
+    await q(ADMIN, 'select confirm_inquiry($1)', [(await inquiry()).id])
+    expect(await q(ADMIN, 'select m.name from gig_payouts p join members m on m.id = p.member_id where is_playing order by 1')).toEqual([{ name: 'Ann' }, { name: 'Sam' }])
+  })
+
+  it('leaves out a substitute who has not answered', async () => {
+    await q(ADMIN, 'insert into inquiry_rsvps (inquiry_id, member_id) values ($1, $2)', [(await inquiry()).id, await id('Sam')])
+    await q(ADMIN, 'select confirm_inquiry($1)', [(await inquiry()).id])
+    expect(await q(ADMIN, `select is_playing from gig_payouts where member_id = '${await id('Sam')}'`)).toEqual([{ is_playing: false }])
+  })
+
+  it('keeps substitutes out of the band data, also when their account was linked before', async () => {
+    expect((await q(STRANGER, 'select claim_membership() as id'))[0].id).toBeNull()
+    expect(await q(STRANGER, 'select * from members')).toEqual([])
+    expect(await q(STRANGER, 'select * from gig_inquiries')).toEqual([])
+  })
+
+  it('lets only admins choose who is essential', async () => {
+    await expect(q(MEMBER, `update members set is_essential = true where name = 'Bob'`)).rejects.toThrow(/Only an admin/)
+    await expect(q(ADMIN, `update members set is_essential = true where name = 'Sam'`)).rejects.toThrow(/essential_or_substitute/)
+  })
+})
+
 describe('multi-step writes', () => {
   it('confirms an inquiry once, with the right lineup', async () => {
     await db.exec(`update inquiry_rsvps set response = case when member_id = (select id from members where name = 'Bob') then 'unavailable' else 'available' end`)

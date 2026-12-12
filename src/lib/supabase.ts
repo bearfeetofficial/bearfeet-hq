@@ -47,3 +47,14 @@ export const db = {
     return unwrap<T>(supabase.rpc(fn, args))
   },
 }
+
+/** Calls an Edge Function and surfaces the error message it sent back. */
+export async function callFunction<T>(name: string, body: Record<string, unknown>, unavailable: string): Promise<T> {
+  const { data, error } = await supabase.functions.invoke(name, { body })
+  if (error) {
+    const response = (error as { context?: unknown }).context
+    const detail = response instanceof Response ? await response.json().catch(() => null) : null
+    throw new Error(detail?.error ?? unavailable)
+  }
+  return data as T
+}

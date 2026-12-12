@@ -48,7 +48,7 @@ function toCandidate(message: GmailMessage): InquiryCandidate {
     sender_name: from.name,
     sender_email: from.email,
     subject: subject || null,
-    raw_snippet: body.slice(0, 1500),
+    raw_snippet: body.slice(0, 6000),
     proposed_date: parsed.date,
     start_time: parsed.startTime,
     end_time: parsed.endTime,

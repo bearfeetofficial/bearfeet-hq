@@ -12,14 +12,14 @@ npm run dev:local   # terminal 2
 ```
 
 Log in as `admin@example.test` or `bass@example.test` with any password. Distances are estimates and
-Google is off in this mode.
+Google is off in this mode, and "Write with AI" returns an example text.
 
 ## Set up the real thing
 
 ### 1. Supabase
 
 1. Create a project at supabase.com.
-2. SQL Editor: paste and run `supabase/migrations/20261212000000_init.sql`.
+2. SQL Editor: paste and run the files in `supabase/migrations/`, one by one, oldest first.
 3. Add yourself as the first admin (use the email address you will log in with):
    ```sql
    insert into members (name, email, is_admin) values ('Your name', 'you@example.com', true);
@@ -46,7 +46,20 @@ npx supabase secrets set ORS_API_KEY=your-key
 npx supabase functions deploy routing
 ```
 
-### 3. Gmail and Calendar
+### 3. AI replies
+
+"Write with AI" uses the Anthropic API, which is paid per use and separate from a Claude subscription:
+a few cents per reply. Without it, the standard texts in Dutch, English and French still work.
+
+1. console.anthropic.com: add a little credit, set a monthly spend limit, and create an API key.
+2. Supabase > Edge Functions > Secrets: add it as `ANTHROPIC_API_KEY`.
+3. `npx supabase functions deploy reply` (after `login` and `link`, see step 2).
+4. In the app, under Settings, describe the band: the AI only uses facts from there, the request and the email.
+
+The organizer's email, the request details and the instruments in the lineup go to Anthropic. Names,
+addresses and IBANs of bandmates don't, except the name of the admin who signs the reply.
+
+### 4. Gmail and Calendar
 
 1. console.cloud.google.com: create a project, enable the **Gmail API** and **Google Calendar API**.
 2. OAuth consent screen: External, keep it in **Testing**, and add your own Gmail address as test user.
@@ -58,7 +71,7 @@ npx supabase functions deploy routing
    under Settings in the app.
 6. Bandmates share their calendar with you ("See only free/busy") and fill in their calendar ID.
 
-### 4. Publish
+### 5. Publish
 
 ```bash
 npm run deploy    # builds and pushes to the gh-pages branch
@@ -71,7 +84,9 @@ database rules decide who sees what. Never put the Supabase `service_role` key o
 
 - Only active members see anything. An account alone gives no access.
 - Every member can see everyone's address and IBAN, and can edit gigs. Only admins manage members,
-  band defaults, Gmail sync and reply drafts.
+  band defaults, Gmail sync and replies.
+- Nobody can confirm a gig when an essential member said no, and substitutes can't replace them.
+- Substitutes only answer through their own link. They can't log in or see band data.
 - An availability link works for whoever has it, so it only ever shows that one request.
 - The calendar check looks from 3 hours before the start until the end (4 hours if unknown), or at the
   whole day if there is no start time.
