@@ -48,15 +48,16 @@ npx supabase functions deploy routing
 
 ### 3. AI replies
 
-"Write with AI" uses the Anthropic API, which is paid per use and separate from a Claude subscription:
-a few cents per reply. Without it, the standard texts in Dutch, English and French still work.
+"Write with AI" uses Google Gemini, which is paid per use: about a cent per reply. A Gmail account is
+not enough, it needs its own key. Without it, the standard texts in Dutch, English and French still work.
 
-1. console.anthropic.com: add a little credit, set a monthly spend limit, and create an API key.
-2. Supabase > Edge Functions > Secrets: add it as `ANTHROPIC_API_KEY`.
+1. aistudio.google.com/apikey: create a key and set up billing (at least $5 prepaid credit). Google's
+   terms require the paid tier for apps used in the EU, UK or Switzerland.
+2. Supabase > Edge Functions > Secrets: add the key as `GEMINI_API_KEY`.
 3. `npx supabase functions deploy reply` (after `login` and `link`, see step 2).
 4. In the app, under Settings, describe the band: the AI only uses facts from there, the request and the email.
 
-The organizer's email, the request details and the instruments in the lineup go to Anthropic. Names,
+The organizer's email, the request details and the instruments in the lineup go to Google. The app asks Google not to store the request. Names,
 addresses and IBANs of bandmates don't, except the name of the admin who signs the reply.
 
 ### 4. Gmail and Calendar

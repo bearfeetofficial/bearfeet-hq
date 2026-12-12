@@ -1,9 +1,9 @@
-// Writes a reply to an organizer with Claude, in the language of their email.
+// Writes a reply to an organizer with Google Gemini, in the language of their email.
 // It only returns text: the admin edits it and sends it from Gmail.
-// Secret needed: ANTHROPIC_API_KEY. Deploy with: supabase functions deploy reply
-import Anthropic from 'npm:@anthropic-ai/sdk@1.20.0'
+// Secret needed: GEMINI_API_KEY. Deploy with: supabase functions deploy reply
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
+const GEMINI = 'https://generativelanguage.googleapis.com/v1beta/interactions'
 const cors = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -45,8 +45,8 @@ Deno.serve(async (req) => {
     const { data: allowed } = await supabase.rpc('is_band_admin')
     if (allowed !== true) return json({ error: 'Not allowed' }, 403)
 
-    const apiKey = Deno.env.get('ANTHROPIC_API_KEY')
-    if (!apiKey) return json({ error: 'AI replies are not set up yet: ANTHROPIC_API_KEY is missing in Supabase' }, 500)
+    const apiKey = Deno.env.get('GEMINI_API_KEY')
+    if (!apiKey) return json({ error: 'AI replies are not set up yet: GEMINI_API_KEY is missing in Supabase' }, 500)
 
     const body = await req.json()
     if (typeof body.inquiry_id !== 'string' || !['accept', 'decline'].includes(body.kind)) return json({ error: 'Bad request' }, 400)
@@ -97,27 +97,46 @@ ${inquiry.raw_snippet ?? '(no email: this request came in another way)'}
 
 Write the reply in ${language ?? 'the language of their email (Dutch if there is no email)'}.`
 
-    const client = new Anthropic({ apiKey })
-    const message = await client.beta.messages.create({
-      model: 'claude-opus-5-5',
-      max_tokens: 16000,
-      output_config: { effort: 'medium' },
-      // If a safety filter wrongly declines an ordinary email, another Claude model takes over
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
-      system: SYSTEM,
-      messages: [{ role: 'user', content: prompt }],
-    })
-    if (message.stop_reason !== 'end_turn') return json({ error: 'The AI could not write this reply. Use the standard text instead.' }, 502)
-    const text = message.content.map((b) => (b.type === 'text' ? b.text : '')).join('').trim()
-    if (!text) return json({ error: 'The AI returned an empty reply. Try again.' }, 502)
-    return json({ text })
+    const reply = await gemini(apiKey, prompt)
+    return 'text' in reply ? json(reply) : json(reply, 502)
   } catch (e) {
     console.error(e)
-    if (e instanceof Anthropic.AuthenticationError) return json({ error: 'Anthropic does not accept the API key in Supabase' }, 502)
-    if (e instanceof Anthropic.RateLimitError) return json({ error: 'The AI is busy. Try again in a minute.' }, 502)
-    if (e instanceof Anthropic.APIConnectionError) return json({ error: 'The AI service could not be reached' }, 502)
-    if (e instanceof Anthropic.APIError) return json({ error: `The AI service refused the request: ${e.message}` }, 502)
-    return json({ error: 'Writing the reply failed' }, 500)
+    return json({ error: 'Writing the reply failed. Use the standard text instead.' }, 500)
   }
 })
+
+async function gemini(apiKey: string, prompt: string): Promise<{ text: string } | { error: string }> {
+  const res = await fetch(GEMINI, {
+    method: 'POST',
+    headers: { 'x-goog-api-key': apiKey, 'Content-Type': 'application/json', 'Api-Revision': '2026-05-20' },
+    body: JSON.stringify({
+      model: 'gemini-4-hydrogen',
+      system_instruction: SYSTEM,
+      input: prompt,
+      generation_config: { thinking_level: 'medium' },
+      store: false, // Google otherwise keeps the organizer's email for weeks
+    }),
+  })
+  const data = await res.json().catch(() => null)
+  if (!res.ok) {
+    console.error('Gemini', res.status, data?.error)
+    if (res.status === 401 || res.status === 403) return { error: 'Google does not accept the Gemini key in Supabase' }
+    if (res.status === 402) return { error: 'The Gemini credit is used up. Add credit in Google AI Studio.' }
+    if (res.status === 429) return { error: 'The Gemini limit is reached. Try again in a minute, or tomorrow.' }
+    if (res.status >= 500) return { error: 'Gemini is busy. Try again in a minute.' }
+    return { error: `Gemini refused the request: ${data?.error?.message ?? res.status}` }
+  }
+  // The steps also contain the model's thoughts; only model_output is the email
+  const steps: { type: string; content?: { type: string; text?: string }[] }[] = data?.steps ?? []
+  const text = steps
+    .filter((s) => s.type === 'model_output')
+    .flatMap((s) => s.content ?? [])
+    .map((c) => (c.type === 'text' ? (c.text ?? '') : ''))
+    .join('')
+    .trim()
+  if (data?.status !== 'completed' || !text) {
+    console.error('Gemini gave no complete answer', data?.status)
+    return { error: 'The AI could not write this reply. Try again or use the standard text.' }
+  }
+  return { text }
+}
