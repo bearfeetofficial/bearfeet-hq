@@ -46,7 +46,7 @@ export default function Inquiries() {
     run(async () => {
       const inquiry = await db.insert<Inquiry>('gig_inquiries', {
         ...draft,
-        ...(email && { gmail_thread_id: email.gmail_thread_id, gmail_message_id: email.gmail_message_id, raw_snippet: email.raw_snippet }),
+        ...(email && { gmail_thread_id: email.gmail_thread_id, gmail_message_id: email.gmail_message_id }),
       })
       if (!email) return navigate(`/inquiries/${inquiry.id}`)
       setFound((f) => f.filter((c) => c !== email))
@@ -86,7 +86,7 @@ export default function Inquiries() {
             <p className="mt-2 max-h-72 overflow-y-auto whitespace-pre-wrap">{c.raw_snippet}</p>
           </details>
           <InquiryForm initial={c} submitLabel="Add request" busy={busy} onSubmit={(d) => add(d, c)}
-            cancelLabel="Skip" onCancel={() => setFound(found.filter((x) => x !== c))} />
+            showEmail={false} cancelLabel="Skip" onCancel={() => setFound(found.filter((x) => x !== c))} />
         </Section>
       ))}
       {open.length ? list(open) : <Empty>No open requests.</Empty>}

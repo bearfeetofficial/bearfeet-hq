@@ -116,7 +116,7 @@ export default function InquiryDetail() {
             <p className="text-bear-muted">{inquiry.sender_name} · <a className="link" href={`mailto:${inquiry.sender_email}`}>{inquiry.sender_email}</a></p>
             {inquiry.raw_snippet && (
               <details className="mt-2">
-                <summary className="text-bear-muted">Original email</summary>
+                <summary className="text-bear-muted">Original message</summary>
                 <p className="mt-2 max-h-72 overflow-y-auto whitespace-pre-wrap">{inquiry.raw_snippet}</p>
               </details>
             )}
@@ -192,7 +192,8 @@ export default function InquiryDetail() {
 function ReplySection({ inquiry, lineup, bandName }: { inquiry: Inquiry; lineup: Lineup; bandName: string }) {
   const { run, busy } = useRun()
   const [chosenKind, setKind] = useState<'accept' | 'decline' | null>(null)
-  const [language, setLanguage] = useState<Language>(() => detectLanguage(inquiry.raw_snippet))
+  const [chosenLanguage, setLanguage] = useState<Language | null>(null)
+  const language = chosenLanguage ?? detectLanguage(inquiry.raw_snippet)
   const [note, setNote] = useState('')
   const [edited, setEdited] = useState<string | null>(null)
   const [writing, setWriting] = useState(false)
