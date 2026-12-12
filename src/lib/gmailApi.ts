@@ -14,39 +14,51 @@ interface GmailMessage {
   id: string
   threadId: string
   internalDate: string
+  labelIds?: string[]
   payload: GmailPart
 }
 
-export type InquiryCandidate = Omit<
-  Inquiry,
-  'id' | 'status' | 'reply_draft_id' | 'notes' | 'proposed_date'
-> & { proposed_date: string | null }
+export type InquiryCandidate = Omit<Inquiry, 'id' | 'status' | 'reply_draft_id' | 'booker_id' | 'proposed_date'> & {
+  proposed_date: string | null
+  sent_on: string
+}
 
-/** Emails matching the query that are not in the app yet, with whatever could be read from them. */
-export async function findInquiries(query: string, knownThreads: Set<string>): Promise<InquiryCandidate[]> {
-  const list = await googleFetch<{ messages?: { id: string; threadId: string }[] }>(
-    `${API}/messages?${new URLSearchParams({ q: query, maxResults: '50' })}`,
-  )
-  // Newest first, so the last one seen per thread is the original request
-  const perThread = new Map<string, string>()
-  for (const m of list.messages ?? []) if (!knownThreads.has(m.threadId)) perThread.set(m.threadId, m.id)
+/** How many emails one click reads, to keep it quick and the AI bill predictable. */
+export const BATCH = 20
 
-  const messages = await Promise.all(
-    [...perThread.values()].map((id) => googleFetch<GmailMessage>(`${API}/messages/${id}?format=full`)),
+/** The next emails matching the query that the app hasn't seen, with whatever simple rules could read. */
+export async function findInquiries(query: string, seenThreads: Set<string>): Promise<{ candidates: InquiryCandidate[]; more: boolean }> {
+  const fresh = new Set<string>()
+  let pageToken: string | undefined
+  do {
+    const params = new URLSearchParams({ q: query, maxResults: '100', ...(pageToken && { pageToken }) })
+    const page = await googleFetch<{ messages?: { threadId: string }[]; nextPageToken?: string }>(`${API}/messages?${params}`)
+    for (const m of page.messages ?? []) if (!seenThreads.has(m.threadId)) fresh.add(m.threadId)
+    pageToken = page.nextPageToken
+  } while (pageToken && fresh.size <= BATCH)
+
+  const threads = await Promise.all(
+    [...fresh].slice(0, BATCH).map((id) => googleFetch<{ messages: GmailMessage[] }>(`${API}/threads/${id}?format=full`)),
   )
-  return messages.map(toCandidate)
+  // The request is the first message that isn't your own
+  const requests = threads.flatMap((t) => t.messages.find((m) => !m.labelIds?.some((l) => l === 'SENT' || l === 'DRAFT')) ?? [])
+  return { candidates: requests.map(toCandidate), more: fresh.size > BATCH }
 }
 
 function toCandidate(message: GmailMessage): InquiryCandidate {
   const subject = header(message.payload, 'Subject')
   const body = messageText(message.payload)
   const from = parseSender(header(message.payload, 'Reply-To') || header(message.payload, 'From'))
-  const parsed = parseInquiry(`${subject}\n${body}`, new Date(Number(message.internalDate)))
+  const sent = new Date(Number(message.internalDate))
+  const parsed = parseInquiry(`${subject}\n${body}`, sent)
   return {
     gmail_thread_id: message.threadId,
     gmail_message_id: message.id,
+    sent_on: sent.toISOString().slice(0, 10),
     sender_name: from.name,
     sender_email: from.email,
+    sender_phone: null,
+    organization: null,
     subject: subject || null,
     raw_snippet: body.slice(0, 6000),
     proposed_date: parsed.date,
@@ -55,6 +67,11 @@ function toCandidate(message: GmailMessage): InquiryCandidate {
     venue_name: null,
     venue_address: null,
     offered_fee: parsed.fee,
+    event_type: null,
+    audience_size: null,
+    gig_size: null,
+    bring_pa: null,
+    notes: null,
   }
 }
 

@@ -5,7 +5,7 @@ import { as, createDb } from '../dev/pglite.mjs'
 const ADMIN = '00000000-0000-4000-8000-000000000001'
 const MEMBER = '00000000-0000-4000-8000-000000000002'
 const STRANGER = '00000000-0000-4000-8000-000000000003'
-const TABLES = ['band_settings', 'members', 'gig_inquiries', 'inquiry_rsvps', 'setlists', 'setlist_items', 'gigs', 'gig_payouts', 'rehearsals', 'rehearsal_attendance']
+const TABLES = ['band_settings', 'members', 'gig_inquiries', 'inquiry_rsvps', 'setlists', 'setlist_items', 'gigs', 'gig_payouts', 'rehearsals', 'rehearsal_attendance', 'bookers']
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let db: any
@@ -81,6 +81,50 @@ describe('RSVP links', () => {
     await expect(q(null, `select submit_rsvp_by_token($1, 'pending')`, [a])).rejects.toThrow(/Invalid response/)
     await db.exec(`update gig_inquiries set status = 'declined'`)
     await expect(q(null, `select submit_rsvp_by_token($1, 'available')`, [a])).rejects.toThrow(/closed/)
+  })
+})
+
+describe('bookers', () => {
+  const insertGig = (email: string, name = 'Org') =>
+    q(MEMBER, `insert into gigs (title, gig_date, venue_name, contact_name, contact_email, contact_phone) values ('G', '2026-01-01', 'V', $2, $1, '04') returning id, booker_id`, [email, name])
+
+  it('gives every request and gig from the same address one profile', async () => {
+    const [known] = await q(MEMBER, 'select * from bookers')
+    expect(known).toMatchObject({ name: 'Org', email: 'org@test.dev', phone: null })
+    const [gig] = await insertGig(' ORG@test.dev ', 'Someone else')
+    expect(gig.booker_id).toBe(known.id)
+    // Only what was still empty is filled in
+    expect(await q(MEMBER, 'select name, phone from bookers')).toEqual([{ name: 'Org', phone: '04' }])
+    expect((await q(MEMBER, 'select booker_id from gig_inquiries'))[0].booker_id).toBe(known.id)
+  })
+
+  it('does not bring back a deleted booker when the gig is saved, but follows a new address', async () => {
+    const [gig] = await insertGig('new@test.dev')
+    await q(MEMBER, 'delete from bookers where id = $1', [gig.booker_id])
+    const save = (email: string) => q(MEMBER, 'update gigs set title = title, contact_email = $2 where id = $1 returning booker_id', [gig.id, email])
+    expect(await save('new@test.dev')).toEqual([{ booker_id: null }])
+    expect((await save('other@test.dev'))[0].booker_id).not.toBeNull()
+  })
+
+  it('accepts gigs without a contact, and keeps the scan history for admins', async () => {
+    expect(await q(MEMBER, `insert into gigs (title, gig_date, venue_name) values ('G', '2026-01-01', 'V') returning booker_id`)).toEqual([{ booker_id: null }])
+    await q(ADMIN, `insert into scanned_emails values ('t1')`)
+    expect(await q(MEMBER, 'select * from scanned_emails')).toEqual([])
+    await expect(q(MEMBER, `insert into scanned_emails values ('t2')`)).rejects.toThrow(/row-level security/)
+    await expect(q(null, 'select * from scanned_emails')).rejects.toThrow(/permission denied/)
+  })
+
+  it('carries the details of a request over to the gig', async () => {
+    const [{ id }] = await q(MEMBER, `update gig_inquiries set sender_phone = '0470', event_type = 'trouwfeest', audience_size = 80, bring_pa = true, notes = 'Buiten' returning id`)
+    await q(MEMBER, 'select confirm_inquiry($1)', [id])
+    const [gig] = await q(MEMBER, 'select contact_phone, logistics_notes, booker_id from gigs')
+    expect(gig).toMatchObject({ contact_phone: '0470', logistics_notes: 'trouwfeest\nAudience: 80\nWe bring our own PA\nBuiten' })
+    expect(gig.booker_id).not.toBeNull()
+  })
+
+  it('leaves the logistics empty when nothing is known', async () => {
+    await q(MEMBER, 'select confirm_inquiry((select id from gig_inquiries))')
+    expect(await q(MEMBER, 'select logistics_notes from gigs')).toEqual([{ logistics_notes: null }])
   })
 })
 

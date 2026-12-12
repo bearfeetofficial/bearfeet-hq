@@ -26,6 +26,9 @@ await db.exec(`
   insert into gig_inquiries (sender_name, sender_email, subject, raw_snippet, proposed_date, start_time, end_time, venue_name, venue_address, offered_fee)
     values ('Robin Peeters', 'robin@example.test', 'Summer party', 'Beste, wij zoeken een band voor ons zomerfeest. Zouden jullie graag komen spelen? Met vriendelijke groeten, Robin',
       current_date + 60, '20:00', '22:00', 'De Zaal', 'Grote Markt, Antwerpen', 850);
+  insert into gigs (title, gig_date, venue_name, contact_name, contact_email, gross_fee, status) values
+    ('Garden party', current_date - 400, 'Tuin', 'Noor Claes', 'noor@example.test', 700, 'completed'),
+    ('Garden party again', current_date - 200, 'Tuin', 'Noor Claes', 'Noor@example.test', 900, 'completed');
   insert into rehearsals (rehearsal_date, start_time, end_time, location_name)
     values (current_date + 7, '19:30', '22:00', 'The Shed');
 `)
@@ -119,6 +122,14 @@ async function handle(req, url, body) {
     const rad = Math.PI / 180
     const dx = (body.to.lng - body.from.lng) * rad * Math.cos(body.from.lat * rad)
     return { km: Math.hypot(dx, (body.to.lat - body.from.lat) * rad) * 6371 * 1.25 }
+  }
+  if (p === '/functions/v1/extract') {
+    // Example answer: the local version has no AI
+    return {
+      is_gig_request: true, organizer_name: 'Sofie Maes', organizer_email: 'sofie@example.test', phone: '0470 00 00 00', organization: 'VZW Voorbeeld',
+      date: '2027-06-12', start_time: '20:00', end_time: null, venue_name: 'De Schuur', venue_address: 'Dorpsstraat 1, Gent', fee: 750,
+      event_type: 'trouwfeest', audience_size: 80, gig_size: 'small', pa: 'band', details: '2 sets van 45 minuten\nBuiten, tent voorzien',
+    }
   }
   if (p === '/functions/v1/reply') return { text: `(Example text: the local version has no AI. Asked for: ${body.kind}, ${body.language}${body.note ? `, ${body.note}` : ''})` }
   throw new Error(`${p} is not supported by the local server`)

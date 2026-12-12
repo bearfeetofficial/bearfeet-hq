@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Route as RouteIcon } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { SetlistPicker } from '../components/SetlistPicker'
 import { Empty, Field, Loading, MapLink, NumberField, PageHeader, Section, Select, TextArea } from '../components/ui'
 import { useMembers, useRows, useRun } from '../lib/hooks'
@@ -70,6 +70,7 @@ function GigEditor({ gig, payouts, members, reload }: { gig: Gig; payouts: GigPa
       <div className="-mt-3 mb-5 text-bear-muted">
         <p>{longDate(gig.gig_date)}</p>
         <MapLink address={gig.venue_address} />
+        {gig.booker_id && <p><Link className="link text-sm" to={`/bookers/${gig.booker_id}`}>Booker profile and history</Link></p>}
       </div>
 
       <Section title="Timings">

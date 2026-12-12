@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { CalendarSearch, Copy, Mail, Sparkles } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { InquiryBadge } from '../components/inquiry'
 import { InquiryForm } from '../components/InquiryForm'
 import { Badge, Empty, Field, Loading, MapLink, PageHeader, Section, Select, TextArea, type Tone } from '../components/ui'
@@ -113,7 +113,16 @@ export default function InquiryDetail() {
             <p className="text-base font-medium">{[longDate(inquiry.proposed_date), timeRange(inquiry.start_time, inquiry.end_time)].filter(Boolean).join(', ')}</p>
             <MapLink address={inquiry.venue_address} />
             <p>{inquiry.offered_fee != null ? euro(inquiry.offered_fee) : 'No fee mentioned'}</p>
-            <p className="text-bear-muted">{inquiry.sender_name} · <a className="link" href={`mailto:${inquiry.sender_email}`}>{inquiry.sender_email}</a></p>
+            <p className="text-bear-muted">{inquiry.sender_name} · <a className="link" href={`mailto:${inquiry.sender_email}`}>{inquiry.sender_email}</a>{inquiry.sender_phone && <> · <a className="link" href={`tel:${inquiry.sender_phone}`}>{inquiry.sender_phone}</a></>}</p>
+            {inquiry.organization && <p className="text-bear-muted">{inquiry.organization}</p>}
+            {inquiry.booker_id && <p><Link className="link" to={`/bookers/${inquiry.booker_id}`}>Booker profile and history</Link></p>}
+            <div className="mt-2 flex flex-wrap gap-2 empty:hidden">
+              {inquiry.event_type && <Badge tone="blue">{inquiry.event_type}</Badge>}
+              {inquiry.gig_size && <Badge tone="grey">{{ small: 'Small gig', medium: 'Medium gig', large: 'Large gig' }[inquiry.gig_size]}</Badge>}
+              {inquiry.audience_size != null && <Badge tone="grey">{inquiry.audience_size} people</Badge>}
+              {inquiry.bring_pa != null && <Badge tone={inquiry.bring_pa ? 'amber' : 'green'}>{inquiry.bring_pa ? 'Bring our PA' : 'PA is there'}</Badge>}
+            </div>
+            {inquiry.notes && <p className="mt-2 whitespace-pre-wrap">{inquiry.notes}</p>}
             {inquiry.raw_snippet && (
               <details className="mt-2">
                 <summary className="text-bear-muted">Original message</summary>

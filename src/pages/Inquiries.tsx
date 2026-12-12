@@ -6,10 +6,10 @@ import { InquiryBadge } from '../components/inquiry'
 import { InquiryForm, type InquiryDraft } from '../components/InquiryForm'
 import { Empty, Loading, PageHeader, RowLink, Section } from '../components/ui'
 import { useMe } from '../lib/auth'
-import { findInquiries, type InquiryCandidate } from '../lib/gmailApi'
+import type { InquiryCandidate } from '../lib/gmailApi'
 import { isGoogleConfigured, preloadGoogle } from '../lib/googleAuth'
 import { useMembers, useRows, useRun, useSettings } from '../lib/hooks'
-import { updateCalendars } from '../lib/inquiries'
+import { markScanned, scanInbox, updateCalendars } from '../lib/inquiries'
 import { db } from '../lib/supabase'
 import type { Inquiry } from '../lib/types'
 import { euro, shortDate, timeRange } from '../utils/format'
@@ -23,6 +23,7 @@ export default function Inquiries() {
   const { run, busy } = useRun()
   const [adding, setAdding] = useState(false)
   const [found, setFound] = useState<InquiryCandidate[]>([])
+  const [more, setMore] = useState(false)
   const canSync = me.is_admin && isGoogleConfigured
 
   useEffect(() => {
@@ -36,10 +37,13 @@ export default function Inquiries() {
 
   const sync = () =>
     run(async () => {
-      const known = new Set(all.flatMap((i) => i.gmail_thread_id ?? []))
-      const candidates = await findInquiries(settings!.gmail_query, known)
-      setFound(candidates)
-      toast(candidates.length ? `${candidates.length} new request${candidates.length > 1 ? 's' : ''} to review` : 'No new gig requests found')
+      const skip = [...all, ...found].flatMap((i) => i.gmail_thread_id ?? [])
+      const scan = await scanInbox(settings!.gmail_query, skip)
+      setFound((f) => [...f, ...scan.requests])
+      setMore(scan.more)
+      if (scan.aiError) toast.error(`The AI could not read every email, so check these yourself. ${scan.aiError}`, { duration: 8000 })
+      const n = scan.requests.length
+      toast([n ? `${n} gig request${n > 1 ? 's' : ''} to check` : 'No new gig requests found', scan.other && `${scan.other} other email${scan.other > 1 ? 's' : ''} skipped`].filter(Boolean).join(', '))
     })
 
   const add = (draft: InquiryDraft & { proposed_date: string }, email?: InquiryCandidate) =>
@@ -53,6 +57,12 @@ export default function Inquiries() {
       // The request is saved at this point; a calendar hiccup shouldn't look like a failed import
       await updateCalendars(inquiry, members).catch((e: Error) => toast.error(`Added, but the calendar check failed. ${e.message}`))
     }, 'Request added')
+
+  const skipEmail = (c: InquiryCandidate) =>
+    run(async () => {
+      await markScanned([c.gmail_thread_id!])
+      setFound((f) => f.filter((x) => x !== c))
+    })
 
   const list = (items: Inquiry[]) => (
     <div className="grid gap-2">
@@ -68,7 +78,7 @@ export default function Inquiries() {
   return (
     <>
       <PageHeader title="Gig requests">
-        {canSync && <button className="btn-primary" disabled={busy || !settings} onClick={sync}><MailSearch size={18} aria-hidden /> Sync gig requests</button>}
+        {canSync && <button className="btn-primary" disabled={busy || !settings} onClick={sync}><MailSearch size={18} aria-hidden /> {busy ? 'Reading…' : more ? 'Scan more emails' : 'Scan my inbox'}</button>}
         <button className="btn-plain" onClick={() => setAdding(true)}><Plus size={18} aria-hidden /> Add by hand</button>
       </PageHeader>
       {me.is_admin && !isGoogleConfigured && (
@@ -86,7 +96,7 @@ export default function Inquiries() {
             <p className="mt-2 max-h-72 overflow-y-auto whitespace-pre-wrap">{c.raw_snippet}</p>
           </details>
           <InquiryForm initial={c} submitLabel="Add request" busy={busy} onSubmit={(d) => add(d, c)}
-            showEmail={false} cancelLabel="Skip" onCancel={() => setFound(found.filter((x) => x !== c))} />
+            showEmail={false} cancelLabel="Not a gig request" onCancel={() => skipEmail(c)} />
         </Section>
       ))}
       {open.length ? list(open) : <Empty>No open requests.</Empty>}

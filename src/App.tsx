@@ -7,6 +7,8 @@ import { Centered, Loading } from './components/ui'
 import { MemberContext } from './lib/auth'
 import { db, isConfigured, supabase } from './lib/supabase'
 import type { Member } from './lib/types'
+import BookerDetail from './pages/BookerDetail'
+import Bookers from './pages/Bookers'
 import Dashboard from './pages/Dashboard'
 import GigDetail from './pages/GigDetail'
 import GigsList from './pages/GigsList'
@@ -85,6 +87,8 @@ function PrivateApp({ authError }: { authError: string | null }) {
           <Route path="inquiries/:id" element={<InquiryDetail />} />
           <Route path="gigs" element={<GigsList />} />
           <Route path="gigs/:id" element={<GigDetail />} />
+          <Route path="bookers" element={<Bookers />} />
+          <Route path="bookers/:id" element={<BookerDetail />} />
           <Route path="rehearsals" element={<Rehearsals />} />
           <Route path="rehearsals/:id" element={<RehearsalDetail />} />
           <Route path="setlists" element={<Setlists />} />

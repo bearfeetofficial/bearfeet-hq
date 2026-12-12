@@ -35,6 +35,9 @@ export interface Inquiry {
   gmail_message_id: string | null
   sender_name: string
   sender_email: string
+  sender_phone: string | null
+  organization: string | null
+  booker_id: string | null
   subject: string | null
   raw_snippet: string | null
   proposed_date: string
@@ -43,9 +46,24 @@ export interface Inquiry {
   venue_name: string | null
   venue_address: string | null
   offered_fee: number | null
+  event_type: string | null
+  audience_size: number | null
+  gig_size: 'small' | 'medium' | 'large' | null
+  bring_pa: boolean | null
   status: InquiryStatus
   reply_draft_id: string | null
   notes: string | null
+}
+
+export interface Booker {
+  id: string
+  name: string
+  email: string
+  phone: string | null
+  organization: string | null
+  notes: string | null
+  last_contacted_at: string | null
+  no_contact: boolean
 }
 
 export type CalendarStatus = 'free' | 'busy' | 'unknown'
@@ -95,6 +113,7 @@ export interface SetlistItem {
 export interface Gig {
   id: string
   inquiry_id: string | null
+  booker_id: string | null
   title: string
   gig_date: string
   load_in_time: string | null

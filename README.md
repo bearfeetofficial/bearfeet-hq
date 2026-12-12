@@ -46,19 +46,21 @@ npx supabase secrets set ORS_API_KEY=your-key
 npx supabase functions deploy routing
 ```
 
-### 3. AI replies
+### 3. AI: reading requests and writing replies
 
-"Write with AI" uses Google Gemini, which is paid per use: about a cent per reply. A Gmail account is
+The AI is Google Gemini, which is paid per use: about a cent per reply and less per email it reads. A Gmail account is
 not enough, it needs its own key. Without it, the standard texts in Dutch, English and French still work.
 
 1. aistudio.google.com/apikey: create a key and set up billing (at least $5 prepaid credit). Google's
    terms require the paid tier for apps used in the EU, UK or Switzerland.
 2. Supabase > Edge Functions > Secrets: add the key as `GEMINI_API_KEY`.
-3. `npx supabase functions deploy reply` (after `login` and `link`, see step 2).
+3. `npx supabase functions deploy reply extract` (after `login` and `link`, see step 2).
 4. In the app, under Settings, describe the band: the AI only uses facts from there, the request and the email.
 
-The organizer's email, the request details and the instruments in the lineup go to Google. The app asks Google not to store the request. Names,
-addresses and IBANs of bandmates don't, except the name of the admin who signs the reply.
+The organizer's email, the request details, earlier gigs for them and the instruments in the lineup go to
+Google. The app asks Google not to store them. Names, addresses and IBANs of bandmates don't, except the
+name of the admin who signs the reply. "Scan my inbox" sends every email that matches the search under
+Settings to the AI, at most 20 per click, and never the same one twice once it is sorted out.
 
 ### 4. Gmail and Calendar
 
@@ -68,8 +70,8 @@ addresses and IBANs of bandmates don't, except the name of the admin who signs t
 3. Credentials > OAuth client ID > Web application. Authorized JavaScript origins:
    `http://localhost:5173` and your site, e.g. `https://bearfeetofficial.github.io`.
 4. Put the client ID in `.env.local` as `VITE_GOOGLE_CLIENT_ID`.
-5. In Gmail, make a filter that puts gig requests under the label `Gig-Requests`, or change the search
-   under Settings in the app.
+5. The default search looks for booking words in the inbox of the last 60 days. Change it under Settings,
+   for example to `label:Gig-Requests` if you label requests yourself.
 6. Bandmates share their calendar with you ("See only free/busy") and fill in their calendar ID.
 
 ### 5. Publish

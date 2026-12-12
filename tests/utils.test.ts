@@ -4,7 +4,9 @@ import { parseInquiry } from '../src/utils/inquiryParser'
 import { detectLanguage } from '../src/utils/language'
 import { judgeLineup } from '../src/utils/lineup'
 import { replyText } from '../src/utils/messageTemplates'
-import type { Inquiry, Member, Rsvp, RsvpResponse } from '../src/lib/types'
+import { bookerHistory, worthContacting } from '../src/utils/bookers'
+import { cleanExtraction } from '../src/utils/extraction'
+import type { Booker, Gig, Inquiry, Member, Rsvp, RsvpResponse } from '../src/lib/types'
 
 const p = (id: string, km = 0, extra: Partial<PlayerPayoutInput> = {}): PlayerPayoutInput => ({
   memberId: id, name: id, isPlaying: true, carpoolWithMemberId: null, roundTripKm: km, ...extra,
@@ -84,5 +86,33 @@ describe('replies', () => {
     expect(text).toMatch(/^Dag,\n/)
     expect(text).toContain('zaterdag 12 juni 2027 in De Zaal (20:00)')
     expect(text).toContain('budget')
+  })
+})
+
+describe('bookers', () => {
+  const booker = (id: string, extra: Partial<Booker> = {}) => ({ id, name: id, last_contacted_at: null, no_contact: false, ...extra }) as Booker
+  const gig = (booker_id: string, gig_date: string, gross_fee = 0, status = 'confirmed') => ({ booker_id, gig_date, gross_fee, status }) as Gig
+  const now = '2026-12-12'
+
+  it('sums up the history, without cancelled gigs or unknown fees', () => {
+    const h = bookerHistory(booker('a'), [gig('a', '2025-01-01', 600), gig('a', '2026-01-01', 800), gig('a', '2026-05-01', 0), gig('a', '2026-06-01', 5000, 'cancelled'), gig('b', '2026-07-01', 1)], now)
+    expect(h.played.map((g) => g.gig_date)).toEqual(['2026-05-01', '2026-01-01', '2025-01-01'])
+    expect(h).toMatchObject({ averageFee: 700, lastContact: '2026-05-01', upcoming: [] })
+  })
+
+  it('suggests earlier clients, longest ago first', () => {
+    const bookers = [booker('recent'), booker('old'), booker('called', { last_contacted_at: '2026-12-01' }), booker('planned'), booker('never'), booker('stop', { no_contact: true })]
+    const gigs = [gig('recent', '2026-09-01'), gig('old', '2024-09-01'), gig('called', '2023-01-01'), gig('planned', '2023-01-01'), gig('planned', '2027-01-01'), gig('stop', '2023-01-01')]
+    expect(worthContacting(bookers, gigs, now).map((b) => b.id)).toEqual(['old', 'recent', 'called'])
+  })
+})
+
+describe('AI extraction', () => {
+  it('keeps good values and drops what the database would refuse', () => {
+    expect(cleanExtraction({
+      is_gig_request: true, organizer_name: ' Sofie ', organizer_email: 'not an address', phone: 'unknown', date: '2027-02-31', start_time: '8pm', end_time: '22:30',
+      fee: 750.5, audience_size: 79.6, gig_size: 'unknown', pa: 'venue', details: null, venue_name: 42,
+    })).toEqual({ isRequest: true, fields: { sender_name: 'Sofie', end_time: '22:30', offered_fee: 750.5, audience_size: 80, bring_pa: false } })
+    expect(cleanExtraction({}).isRequest).toBe(false)
   })
 })

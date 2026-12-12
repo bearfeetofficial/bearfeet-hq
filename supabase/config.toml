@@ -6,3 +6,6 @@ verify_jwt = false
 
 [functions.reply]
 verify_jwt = false
+
+[functions.extract]
+verify_jwt = false

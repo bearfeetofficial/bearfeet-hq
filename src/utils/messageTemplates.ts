@@ -1,4 +1,4 @@
-import type { Inquiry, Member, Rsvp } from '../lib/types'
+import type { Booker, Gig, Inquiry, Member, Rsvp } from '../lib/types'
 import { euro, longDate, timeRange } from './format'
 import type { Language } from './language'
 
@@ -79,4 +79,43 @@ export function replyText(kind: 'accept' | 'decline', inquiry: Inquiry, bandName
     },
   }[language]
   return [text.hello, ...text[kind], `${text.bye}\n${bandName}`].join('\n\n')
+}
+
+/** A friendly note to an earlier client, for when there are few gigs. */
+export function contactAgainText(booker: Booker, bandName: string, language: Language, lastGig?: Gig): { subject: string; body: string } {
+  const name = booker.name.includes('@') ? '' : ` ${booker.name.split(' ')[0]}`
+  const month = lastGig && new Intl.DateTimeFormat({ nl: 'nl-BE', en: 'en-GB', fr: 'fr-BE' }[language], { month: 'long', year: 'numeric' }).format(new Date(`${lastGig.gig_date}T12:00`))
+  const { subject, lines } = {
+    nl: {
+      subject: month ? `Nog eens een optreden van ${bandName}?` : `Een optreden van ${bandName}?`,
+      lines: [
+        `Dag${name},`,
+        month ? `We denken nog graag terug aan ons optreden bij jullie in ${month}.` : 'Een tijdje geleden hadden we contact over een optreden.',
+        `We zijn onze agenda aan het invullen en zouden met ${bandName} graag ${month ? 'nog eens' : 'eens'} komen spelen. Staat er binnenkort iets op de planning waar livemuziek bij past?`,
+        'Laat gerust iets weten, dan bekijken we samen wat er kan.',
+        `Vriendelijke groeten,\n${bandName}`,
+      ],
+    },
+    en: {
+      subject: `${bandName} at your next event?`,
+      lines: [
+        `Hi${name},`,
+        month ? `We still have great memories of playing for you in ${month}.` : 'We were in touch a while ago about a gig.',
+        `We are filling our calendar and would love to come and play with ${bandName}. Do you have anything coming up that could use live music?`,
+        'Just let us know and we will work something out together.',
+        `Best regards,\n${bandName}`,
+      ],
+    },
+    fr: {
+      subject: `${bandName} à votre prochain événement ?`,
+      lines: [
+        `Bonjour${name},`,
+        month ? `Nous gardons un très bon souvenir de notre concert chez vous en ${month}.` : 'Nous avions été en contact il y a quelque temps pour un concert.',
+        `Nous préparons notre agenda et ${bandName} jouerait avec plaisir chez vous. Avez-vous bientôt un événement qui se prête à de la musique live ?`,
+        "N'hésitez pas à nous écrire, nous regarderons ensemble ce qui est possible.",
+        `Bien à vous,\n${bandName}`,
+      ],
+    },
+  }[language]
+  return { subject, body: lines.join('\n\n') }
 }
