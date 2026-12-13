@@ -247,3 +247,30 @@ describe('wedding ceremonies', () => {
     await expect(q(MEMBER, `update members set plays_weddings = true where name = 'Bob'`)).rejects.toThrow('Only an admin')
   })
 })
+
+describe('original emails', () => {
+  const original = (user: string) => q(user, 'select body from inquiry_messages')
+  const set = (user: string, text: string | null) => q(user, `update gig_inquiries set raw_snippet = $1, notes = 'x' returning raw_snippet`, [text])
+
+  it('are kept apart, where only admins can read them', async () => {
+    expect(await set(ADMIN, 'Dear band')).toEqual([{ raw_snippet: null }])
+    expect(await original(ADMIN)).toEqual([{ body: 'Dear band' }])
+    expect(await original(MEMBER)).toEqual([])
+    expect(await original(STRANGER)).toEqual([])
+    await expect(q(null, 'select * from inquiry_messages')).rejects.toThrow(/permission denied/)
+  })
+
+  it('survive an edit by a member, who can still add a request with a message', async () => {
+    await set(ADMIN, 'Dear band')
+    await set(MEMBER, null)
+    await set(MEMBER, 'overwritten')
+    await set(MEMBER, '')
+    expect(await original(ADMIN)).toEqual([{ body: 'Dear band' }])
+    await expect(q(MEMBER, 'delete from inquiry_messages')).rejects.toThrow(/permission denied/)
+    await q(MEMBER, `insert into gig_inquiries (sender_name, sender_email, proposed_date, raw_snippet) values ('Lot', 'lot@test.dev', '2027-08-01', 'Hi there')`)
+    expect(await original(ADMIN)).toHaveLength(2)
+    await set(ADMIN, '')
+    await q(ADMIN, 'delete from gig_inquiries')
+    expect(await original(ADMIN)).toEqual([])
+  })
+})

@@ -21,7 +21,7 @@ beforeEach(() => {
   fake.googleFetch.mockImplementation(async (url: string) => {
     if (url.endsWith('/profile')) return { emailAddress: 'band@x.be' }
     const thread = url.match(/threads\/([^?]+)/)?.[1]
-    if (thread) return { messages: [message(thread, 'my own mail', ['SENT']), message(thread, `${thread} on 5 June 2027 for €500`)] }
+    if (thread) return { messages: [message(thread, 'my own mail', ['SENT']), message(thread, `${thread}: optreden on 5 June 2027 for €500`)] }
     const start = Number(new URL(url).searchParams.get('pageToken') ?? 0)
     return { messages: inbox.slice(start, start + 10).map((threadId) => ({ threadId })), ...(start + 10 < inbox.length && { nextPageToken: String(start + 10) }) }
   })
@@ -32,18 +32,19 @@ beforeEach(() => {
 
 it('keeps gig requests, remembers the rest, and skips what was seen before', async () => {
   inbox = ['gig1', 'news1', 'done', 'added', 'gig2', 'gig1']
-  const r = await scanInbox('q', ['added'])
+  const r = await scanInbox('q', ['added'], 'Bearfeet')
   expect(r.requests.map((c) => c.gmail_thread_id)).toEqual(['gig1', 'gig2'])
   // The address from the form wins over noreply, and "no price" wins over a rough guess
-  expect(r.requests[0]).toMatchObject({ gig_type: 'wedding', gmail_account: 'band@x.be', sender_email: 'sofie@x.be', proposed_date: '2027-06-05', offered_fee: null, raw_snippet: 'gig1 on 5 June 2027 for €500' })
-  expect(r).toMatchObject({ other: 1, more: false, aiError: null })
+  expect(r.requests[0]).toMatchObject({ gig_type: 'wedding', gmail_account: 'band@x.be', sender_email: 'sofie@x.be', proposed_date: '2027-06-05', offered_fee: null, raw_snippet: 'gig1: optreden on 5 June 2027 for €500' })
+  expect(r).toMatchObject({ more: false, aiError: null })
+  expect(r.skipped.map((c) => c.gmail_thread_id)).toEqual(['news1'])
   expect(fake.upsert).toHaveBeenCalledWith('scanned_emails', [{ gmail_thread_id: 'news1', scan: 'inbox' }], 'gmail_thread_id,scan')
 })
 
 it('reads one batch at a time, also past pages that were seen before', async () => {
   const seen = Array.from({ length: 30 }, (_, i) => `seen${i}`)
   inbox = [...seen, ...Array.from({ length: BATCH + 5 }, (_, i) => `gig${i}`)]
-  const r = await scanInbox('q', seen)
+  const r = await scanInbox('q', seen, 'Bearfeet')
   expect(r.requests).toHaveLength(BATCH)
   expect(r.more).toBe(true)
   expect(fake.callFunction).toHaveBeenCalledTimes(BATCH)
@@ -52,8 +53,8 @@ it('reads one batch at a time, also past pages that were seen before', async () 
 it('falls back to simple rules when the AI is unavailable, without hiding any email', async () => {
   inbox = Array.from({ length: 12 }, (_, i) => `news${i}`)
   fake.callFunction.mockRejectedValue(new Error('No credit'))
-  const r = await scanInbox('q', [])
-  expect(r).toMatchObject({ other: 0, aiError: 'No credit' })
+  const r = await scanInbox('q', [], 'Bearfeet')
+  expect(r).toMatchObject({ skipped: [], aiError: 'No credit' })
   expect(r.requests).toHaveLength(12)
   expect(r.requests[0]).toMatchObject({ offered_fee: 500, proposed_date: '2027-06-05' })
   expect(fake.callFunction.mock.calls.length).toBeLessThanOrEqual(4)
@@ -91,4 +92,20 @@ it('keeps unread conversations for later when the AI stops', async () => {
   fake.callFunction.mockRejectedValue(new Error('No credit'))
   expect(await scanPastGigs(0, [])).toMatchObject({ found: [], other: 0, more: true, aiError: 'No credit' })
   expect(fake.upsert).not.toHaveBeenCalled()
+})
+
+it('gives only possible requests to the AI, and shows the rest', async () => {
+  inbox = Array.from({ length: 130 }, (_, i) => `mail${i}`)
+  fake.googleFetch.mockImplementation(async (url: string) => {
+    if (url.endsWith('/profile')) return { emailAddress: 'band@x.be' }
+    const thread = url.match(/threads\/([^?]+)/)?.[1]
+    if (thread) return { messages: [message(thread, thread === 'mail70' ? 'Zoeken een optreedn' : 'Je pakje is onderweg')] }
+    return { messages: inbox.map((threadId) => ({ threadId })) }
+  })
+  fake.callFunction.mockResolvedValue({ is_gig_request: true })
+  const r = await scanInbox('q', [], 'Bearfeet')
+  expect(fake.callFunction).toHaveBeenCalledTimes(1)
+  expect(r.requests.map((c) => c.gmail_thread_id)).toEqual(['mail70'])
+  expect(r.skipped).toHaveLength(99)
+  expect(r.more).toBe(true)
 })

@@ -1,4 +1,5 @@
 import { googleFetch, GoogleError } from './googleAuth'
+import { maybeGigRequest } from '../utils/gigWords'
 import { parseInquiry } from '../utils/inquiryParser'
 import type { Inquiry } from './types'
 
@@ -23,11 +24,13 @@ export type InquiryCandidate = Omit<Inquiry, 'id' | 'status' | 'reply_draft_id' 
   sent_on: string
 }
 
-/** How many emails one click reads, to keep it quick and the AI bill predictable. */
+/** How many emails one click gives to the AI, to keep it quick and the bill predictable. */
 export const BATCH = 20
+/** How many the browser itself looks through per click. That costs nothing but time. */
+export const LOOK = 100
 
 /** The next conversations matching the query that the app hasn't seen, newest first. */
-async function nextThreads(query: string, seenThreads: Set<string>): Promise<{ threads: GmailMessage[][]; more: boolean }> {
+async function nextIds(query: string, seenThreads: Set<string>, count: number): Promise<{ ids: string[]; more: boolean }> {
   const fresh = new Set<string>()
   let pageToken: string | undefined
   do {
@@ -35,12 +38,15 @@ async function nextThreads(query: string, seenThreads: Set<string>): Promise<{ t
     const page = await googleFetch<{ messages?: { threadId: string }[]; nextPageToken?: string }>(`${API}/messages?${params}`)
     for (const m of page.messages ?? []) if (!seenThreads.has(m.threadId)) fresh.add(m.threadId)
     pageToken = page.nextPageToken
-  } while (pageToken && fresh.size <= BATCH)
+  } while (pageToken && fresh.size <= count)
+  return { ids: [...fresh].slice(0, count), more: fresh.size > count }
+}
 
+async function readThreads(ids: string[]): Promise<GmailMessage[][]> {
   const threads = await Promise.all(
-    [...fresh].slice(0, BATCH).map((id) => googleFetch<{ messages: GmailMessage[] }>(`${API}/threads/${id}?format=full`)),
+    ids.map((id) => googleFetch<{ messages: GmailMessage[] }>(`${API}/threads/${id}?format=full`)),
   )
-  return { threads: threads.map((t) => t.messages.filter((m) => !m.labelIds?.includes('DRAFT'))), more: fresh.size > BATCH }
+  return threads.map((t) => t.messages.filter((m) => !m.labelIds?.includes('DRAFT')))
 }
 
 const isOwn = (m: GmailMessage) => Boolean(m.labelIds?.includes('SENT'))
@@ -53,12 +59,23 @@ export const gmailLink = (threadId: string, account: string | null) =>
 
 const mailbox = async () => (await googleFetch<{ emailAddress: string }>(`${API}/profile`)).emailAddress
 
-/** New emails, with whatever simple rules could read. */
-export async function findInquiries(query: string, seenThreads: Set<string>): Promise<{ candidates: InquiryCandidate[]; more: boolean }> {
+/** New emails, with whatever simple rules could read, split into possible requests and the rest. */
+export async function findInquiries(query: string, seenThreads: Set<string>, bandName: string): Promise<{ candidates: InquiryCandidate[]; unlikely: InquiryCandidate[]; more: boolean }> {
   const account = await mailbox()
-  const { threads, more } = await nextThreads(query, seenThreads)
-  // The request is the first message that isn't your own
-  return { candidates: threads.flatMap((messages) => messages.find((m) => !isOwn(m)) ?? []).map((m) => toCandidate(m, account)), more }
+  const { ids, more } = await nextIds(query, seenThreads, LOOK)
+  const candidates: InquiryCandidate[] = []
+  const unlikely: InquiryCandidate[] = []
+  let looked = 0
+  for (; looked < ids.length && candidates.length < BATCH; looked += BATCH) {
+    for (const messages of await readThreads(ids.slice(looked, looked + BATCH))) {
+      const first = messages.find((m) => !isOwn(m)) // the request is the first message that isn't your own
+      if (!first) continue
+      const c = toCandidate(first, account)
+      const list = maybeGigRequest(`${c.subject ?? ''}\n${c.raw_snippet ?? ''}`, bandName) ? candidates : unlikely
+      list.push(c)
+    }
+  }
+  return { candidates, unlikely, more: more || looked < ids.length }
 }
 
 export interface Conversation {
@@ -73,7 +90,8 @@ export interface Conversation {
 /** Whole conversations with someone else, for finding out what came of them. */
 export async function findConversations(query: string, seenThreads: Set<string>): Promise<{ conversations: Conversation[]; skipped: string[]; more: boolean }> {
   const account = await mailbox()
-  const { threads, more } = await nextThreads(query, seenThreads)
+  const { ids, more } = await nextIds(query, seenThreads, BATCH)
+  const threads = await readThreads(ids)
   const conversations: Conversation[] = []
   const skipped: string[] = []
   for (const messages of threads) {

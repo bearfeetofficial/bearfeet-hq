@@ -57,7 +57,7 @@ export function InquiryForm({ initial = EMPTY, submitLabel, busy, onSubmit, onCa
     }}>
       {showEmail && (
         <div className="sm:col-span-2">
-          <TextArea label="Their message (optional)" rows={6} value={d.raw_snippet} onChange={set('raw_snippet')} placeholder="Paste the email or chat message here" />
+          <TextArea label="Their message (optional)" rows={6} value={d.raw_snippet} onChange={(v) => setD({ ...d, raw_snippet: v })} placeholder="Paste the email or chat message here" />
           {me.is_admin && (
             <button type="button" className="btn-plain mt-2" disabled={reading || !d.raw_snippet?.trim()} onClick={fillIn}>
               <Sparkles size={16} aria-hidden /> {reading ? 'Reading…' : 'Fill in the form with AI'}

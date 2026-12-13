@@ -29,16 +29,21 @@ export const scannedThreads = async (scan: Scan) => (await db.list<ScannedEmail>
 
 export interface ScanResult {
   requests: InquiryCandidate[]
-  other: number // read, but not about a gig
+  skipped: InquiryCandidate[] // doesn't look like a gig request
   more: boolean
   aiError: string | null
 }
 
+/** The details according to the AI, and whether it thinks this is a gig request. */
+export async function readCandidate(c: InquiryCandidate): Promise<{ isRequest: boolean; filled: InquiryCandidate }> {
+  const { isRequest, fields } = await readMessage({ text: c.raw_snippet!, sent_on: c.sent_on, from: `${c.sender_name} <${c.sender_email}>`, subject: c.subject ?? '' })
+  return { isRequest, filled: { ...c, proposed_date: null, start_time: null, end_time: null, offered_fee: null, ...fields } }
+}
+
 /** Reads the next batch of emails and keeps the gig requests, with the details filled in by the AI. */
-export async function scanInbox(query: string, skip: string[]): Promise<ScanResult> {
-  const { candidates, more } = await findInquiries(query, new Set([...skip, ...(await scannedThreads('inbox'))]))
-  const result: ScanResult = { requests: [], other: 0, more, aiError: null }
-  const unrelated: string[] = []
+export async function scanInbox(query: string, skip: string[], bandName: string): Promise<ScanResult> {
+  const { candidates, unlikely, more } = await findInquiries(query, new Set([...skip, ...(await scannedThreads('inbox'))]), bandName)
+  const result: ScanResult = { requests: [], skipped: unlikely, more, aiError: null }
   const queue = [...candidates.entries()]
   const found: [number, InquiryCandidate][] = []
 
@@ -48,9 +53,9 @@ export async function scanInbox(query: string, skip: string[]): Promise<ScanResu
       // Once the AI fails, the rest keeps what the simple rules found instead of failing 20 times
       if (!result.aiError && c.raw_snippet) {
         try {
-          const read = await readMessage({ text: c.raw_snippet, sent_on: c.sent_on, from: `${c.sender_name} <${c.sender_email}>`, subject: c.subject ?? '' })
-          if (read.isRequest) found.push([index, { ...c, proposed_date: null, start_time: null, end_time: null, offered_fee: null, ...read.fields }])
-          else unrelated.push(c.gmail_thread_id!)
+          const read = await readCandidate(c)
+          if (read.isRequest) found.push([index, read.filled])
+          else result.skipped.push(c)
           continue
         } catch (e) {
           result.aiError = (e as Error).message
@@ -60,8 +65,7 @@ export async function scanInbox(query: string, skip: string[]): Promise<ScanResu
     }
   }
   await Promise.all(Array.from({ length: 4 }, worker))
-  await markScanned(unrelated)
-  result.other = unrelated.length
+  await markScanned(result.skipped.map((c) => c.gmail_thread_id!))
   result.requests = found.sort(([a], [b]) => a - b).map(([, c]) => c)
   return result
 }

@@ -44,14 +44,15 @@ Deno.serve(async (req) => {
     const body = await req.json()
     if (typeof body.inquiry_id !== 'string' || !['accept', 'decline'].includes(body.kind)) return json({ error: 'Bad request' }, 400)
 
-    const [inquiries, rsvps, members, settings, me] = await Promise.all([
+    const [inquiries, messages, rsvps, members, settings, me] = await Promise.all([
       supabase.from('gig_inquiries').select('*').eq('id', body.inquiry_id),
+      supabase.from('inquiry_messages').select('body').eq('inquiry_id', body.inquiry_id),
       supabase.from('inquiry_rsvps').select('*').eq('inquiry_id', body.inquiry_id),
       supabase.from('members').select('*'),
       supabase.from('band_settings').select('*'),
       supabase.rpc('claim_membership'),
     ])
-    const failed = [inquiries, rsvps, members, settings, me].find((r) => r.error)
+    const failed = [inquiries, messages, rsvps, members, settings, me].find((r) => r.error)
     if (failed) throw new Error(failed.error!.message)
     const inquiry = inquiries.data![0]
     const band = settings.data![0]
@@ -95,7 +96,7 @@ ${JSON.stringify(facts, null, 2)}
 </facts>
 ${standard ? `\n<standard_reply>\n${standard}\n</standard_reply>\n` : ''}
 <email subject=${JSON.stringify(inquiry.subject ?? '')}>
-${inquiry.raw_snippet ?? '(no email: this request came in another way)'}
+${messages.data![0]?.body ?? '(no email: this request came in another way)'}
 </email>
 
 Write the reply in ${language ?? 'the language of their email (Dutch if there is no email)'}.`

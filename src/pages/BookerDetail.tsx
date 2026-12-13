@@ -6,7 +6,7 @@ import { InquiryBadge } from '../components/inquiry'
 import { Badge, Empty, Field, Loading, PageHeader, RowLink, Section, Select, TextArea } from '../components/ui'
 import { useRows, useRun, useSettings } from '../lib/hooks'
 import { db } from '../lib/supabase'
-import type { Booker, Gig, Inquiry } from '../lib/types'
+import type { Booker, Gig, Inquiry, InquiryMessage } from '../lib/types'
 import { bookerHistory } from '../utils/bookers'
 import { euro, shortDate, today } from '../utils/format'
 import { detectLanguage, type Language } from '../utils/language'
@@ -17,12 +17,14 @@ export default function BookerDetail() {
   const bookers = useRows<Booker>('bookers', { id: id! })
   const gigs = useRows<Gig>('gigs', { booker_id: id! }, 'gig_date')
   const inquiries = useRows<Inquiry>('gig_inquiries', { booker_id: id! }, 'proposed_date')
+  const messages = useRows<InquiryMessage>('inquiry_messages') // empty unless you are an admin
   const settings = useSettings()
-  if (bookers.isPending || gigs.isPending || inquiries.isPending || !settings) return <Loading />
+  if (bookers.isPending || messages.isPending || gigs.isPending || inquiries.isPending || !settings) return <Loading />
   const booker = bookers.data?.[0]
   if (!booker || !gigs.data || !inquiries.data) return <Empty>This booker doesn't exist (anymore).</Empty>
 
   const history = bookerHistory(booker, gigs.data, today())
+  const lastMessage = inquiries.data.flatMap((i) => messages.data?.find((m) => m.inquiry_id === i.id)?.body ?? []).at(-1)
   const total = history.played.reduce((sum, g) => sum + g.gross_fee, 0)
   const otherRequests = inquiries.data.filter((i) => i.status !== 'accepted').reverse()
   const gigRows = (items: Gig[]) => items.map((g) => (
@@ -41,7 +43,7 @@ export default function BookerDetail() {
       </dl>
       {!booker.no_contact && (
         <ContactAgain booker={booker} bandName={settings.band_name} lastGig={history.played[0]} knowsUs={gigs.data.length + inquiries.data.length > 0}
-          detected={detectLanguage(inquiries.data.findLast((i) => i.raw_snippet)?.raw_snippet ?? null)} />
+          detected={detectLanguage(lastMessage ?? null)} />
       )}
       <Section title="History">
         <div className="grid gap-2">

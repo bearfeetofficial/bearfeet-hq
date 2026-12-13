@@ -46,6 +46,7 @@ export interface Inquiry {
   organization: string | null
   booker_id: string | null
   subject: string | null
+  /** Only for saving: the database moves it to inquiry_messages, so reading gives null. */
   raw_snippet: string | null
   proposed_date: string
   start_time: string | null
@@ -60,6 +61,12 @@ export interface Inquiry {
   status: InquiryStatus
   reply_draft_id: string | null
   notes: string | null
+}
+
+/** The original email, for admins only. */
+export interface InquiryMessage {
+  inquiry_id: string
+  body: string
 }
 
 export interface Booker {

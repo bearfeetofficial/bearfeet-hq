@@ -73,8 +73,9 @@ past gigs. A pasted contact list with column names is read in the browser; any o
 3. Credentials > OAuth client ID > Web application. Authorized JavaScript origins:
    `http://localhost:5173` and your site, e.g. `https://bearfeetofficial.github.io`.
 4. Put the client ID in `.env.local` as `VITE_GOOGLE_CLIENT_ID`.
-5. The default search looks for booking words in the inbox of the last 60 days. Change it under Settings,
-   for example to `label:Gig-Requests` if you label requests yourself.
+5. The scan looks through the inbox of the last 60 days. The browser picks out possible requests (Dutch, French and
+   English words, typos included: `src/utils/gigWords.ts`) and gives only those to the AI. Change which emails it looks
+   through under Settings, for example to `label:Gig-Requests` if you label requests yourself.
 6. Bandmates share their calendar with you ("See only free/busy") and fill in their calendar ID.
 
 ### 5. Publish
@@ -94,6 +95,7 @@ database rules decide who sees what. Never put the Supabase `service_role` key o
 - Nobody can confirm a gig when an essential member said no, and substitutes can't replace them.
 - Requests are either a wedding ceremony or an event. For a wedding, only members ticked as playing weddings are
   asked, and the reply starts from the standard wedding email under Settings.
+- Original emails are visible to admins only. Members see the details and notes taken from them.
 - Substitutes only answer through their own link. They can't log in or see band data.
 - An availability link works for whoever has it, so it only ever shows that one request.
 - The calendar check looks from 3 hours before the start until the end (4 hours if unknown), or at the

@@ -6,6 +6,7 @@ import { judgeLineup } from '../src/utils/lineup'
 import { replyText, weddingText } from '../src/utils/messageTemplates'
 import { bookerHistory, notPlayedYet, worthContacting } from '../src/utils/bookers'
 import { cleanContacts, contactsFromTable, inParts } from '../src/utils/contacts'
+import { maybeGigRequest } from '../src/utils/gigWords'
 import { cleanExtraction } from '../src/utils/extraction'
 import type { Booker, Gig, Inquiry, Member, Rsvp, RsvpResponse } from '../src/lib/types'
 
@@ -162,4 +163,17 @@ describe('AI extraction', () => {
     })).toEqual({ isRequest: true, outcome: 'not_a_gig', fields: { sender_name: 'Sofie', end_time: '22:30', offered_fee: 750.5, audience_size: 80, bring_pa: false } })
     expect(cleanExtraction({}).isRequest).toBe(false)
   })
+})
+
+describe('possible gig requests', () => {
+  it.each([
+    'Wij zoeken livemuziek voor onze opening', 'We are looking for live music for our opening', 'Is een optreedn mogelijk in juni?', 'Wat kost een optrden?',
+    'Wij geven een tuinfeest', 'Voor ons huwlijk zoeken we nog iemand', 'Zijn jullie vrij en beschikbaar op 5 juni?', 'Hallo Bearfeet, kunnen jullie op 5 juni?',
+    'Nous cherchons des musiciens pour une soirée', 'Vous êtes disponibles pour notre mariage ?', 'Pour notre maraige en juin', 'Our weding is in June', 'Verjaardagfeestje op zaterdag', 'Kunnen jullie komen spelen?',
+  ])('sees: %s', (text) => expect(maybeGigRequest(text, 'Bearfeet')).toBe(true))
+
+  it.each([
+    'Uw pakket is onderweg en wordt morgen geleverd', 'Trouwens, dit bericht is vertrouwelijk', 'Eventueel bellen we je morgen', 'Your invoice for December is attached',
+    'Het concept van de factuur', 'Votre facture est prête', 'Bekijk https://shop.test/festival',
+  ])('leaves out: %s', (text) => expect(maybeGigRequest(text, 'Bearfeet')).toBe(false))
 })

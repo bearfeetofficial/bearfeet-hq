@@ -7,7 +7,7 @@ import { db } from './supabase'
 import type { BandSettings, Gig } from './types'
 
 // Only conversations the band wrote in: that leaves out newsletters and unanswered mail
-const WORDS = '{optreden optredens boeken boeking concert gig booking band gage soundcheck podium festival trouw huwelijk feest wedding mariage fête}'
+const WORDS = '{optreden optredens boeken boeking concert gig booking band gage soundcheck podium festival trouw huwelijk feest trouwfeest ceremonie receptie evenement muziek livemuziek wedding ceremony music mariage fête musique}'
 export const pastQuery = (years: number) => `from:me ${WORDS}${years ? ` newer_than:${years}y` : ''}`
 
 export interface PastGig {

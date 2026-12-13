@@ -126,7 +126,7 @@ function BandForm({ settings }: { settings: BandSettings }) {
         <Field label="Band name" required value={s.band_name} onChange={(v) => setS({ ...s, band_name: v })} />
         <NumberField label="Travel per km (€)" value={s.default_km_rate} empty={0} onNumber={(v) => setS({ ...s, default_km_rate: v })} />
         <NumberField label="Band pot (%)" max="100" value={s.default_band_cut_pct} empty={0} onNumber={(v) => setS({ ...s, default_band_cut_pct: v })} />
-        <Field label="Gmail search for gig requests" required className="sm:col-span-3" hint='Works like the Gmail search box, e.g. "subject:(gig OR booking OR optreden) is:unread"'
+        <Field label="Which emails to look through" required className="sm:col-span-3" hint="Works like the Gmail search box. The app picks out possible gig requests in your browser, and only those go to the AI."
           value={s.gmail_query} onChange={(v) => setS({ ...s, gmail_query: v })} />
         <NumberField label="Fewest players for a gig" step="1" min="1" value={s.min_players} empty={1} onNumber={(v) => setS({ ...s, min_players: v })} />
         <div className="sm:col-span-3">

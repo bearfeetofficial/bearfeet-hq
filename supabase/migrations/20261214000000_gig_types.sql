@@ -59,3 +59,44 @@ begin
 end;
 $$;
 create trigger change_rsvps after update of gig_type on gig_inquiries for each row execute function add_inquiry_rsvps();
+
+-- The app now recognizes possible requests itself, typos included, so the search no longer needs words.
+alter table band_settings alter column gmail_query set default 'in:inbox newer_than:60d -from:me -category:promotions -category:social';
+update band_settings set gmail_query = default where gmail_query =
+  'in:inbox newer_than:60d -from:me -category:promotions -category:social {optreden optredens boeken boeking band groep muziek gage feest trouw huwelijk festival concert gig booking wedding party mariage fête}';
+
+-- Original emails are for admins only. Band members see the details and notes taken from them.
+create table inquiry_messages (
+  inquiry_id uuid primary key references gig_inquiries(id) on delete cascade deferrable initially deferred,
+  body text not null
+);
+alter table inquiry_messages enable row level security;
+revoke all on inquiry_messages from anon, authenticated;
+grant select on inquiry_messages to authenticated;
+create policy "admin access" on inquiry_messages for select to authenticated using (is_band_admin());
+
+insert into inquiry_messages (inquiry_id, body)
+select id, raw_snippet from gig_inquiries where trim(raw_snippet) <> '';
+update gig_inquiries set raw_snippet = null where raw_snippet is not null;
+
+-- A message saved with a request goes straight to the admins' table. Null leaves it alone, empty removes it.
+create function keep_message_private() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.raw_snippet is null then
+    return new;
+  end if;
+  if tg_op = 'INSERT' or public.is_band_admin() then
+    if trim(new.raw_snippet) = '' then
+      delete from public.inquiry_messages where inquiry_id = new.id;
+    else
+      insert into public.inquiry_messages (inquiry_id, body) values (new.id, new.raw_snippet)
+      on conflict (inquiry_id) do update set body = excluded.body;
+    end if;
+  end if;
+  new.raw_snippet := null;
+  return new;
+end;
+$$;
+create trigger keep_message_private before insert or update of raw_snippet on gig_inquiries
+  for each row execute function keep_message_private();

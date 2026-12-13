@@ -12,7 +12,7 @@ import { useMembers, useRows, useRun, useSettings } from '../lib/hooks'
 import { updateCalendars } from '../lib/inquiries'
 import { callFunction, db } from '../lib/supabase'
 import { fillTravel } from '../lib/travel'
-import type { BandSettings, CalendarStatus, Inquiry, Rsvp, RsvpResponse } from '../lib/types'
+import type { BandSettings, CalendarStatus, Inquiry, InquiryMessage, Rsvp, RsvpResponse } from '../lib/types'
 import { euro, longDate, timeRange } from '../utils/format'
 import { detectLanguage, type Language } from '../utils/language'
 import { judgeLineup, type Lineup, type Verdict } from '../utils/lineup'
@@ -42,6 +42,7 @@ export default function InquiryDetail() {
   const { run, busy } = useRun()
   const inquiries = useRows<Inquiry>('gig_inquiries', { id: id! })
   const rsvps = useRows<Rsvp>('inquiry_rsvps', { inquiry_id: id! })
+  const messages = useRows<InquiryMessage>('inquiry_messages', { inquiry_id: id! }) // empty unless you are an admin
   const members = useMembers()
   const settings = useSettings()
   const [editing, setEditing] = useState(false)
@@ -52,10 +53,11 @@ export default function InquiryDetail() {
     if (canGoogle) preloadGoogle().catch(() => {})
   }, [canGoogle])
 
-  if (inquiries.isPending || rsvps.isPending || members.isPending || !settings) return <Loading />
+  if (inquiries.isPending || rsvps.isPending || messages.isPending || members.isPending || !settings) return <Loading />
   const inquiry = inquiries.data?.[0]
   if (!inquiry || !rsvps.data || !members.data) return <Empty>This request doesn't exist (anymore).</Empty>
 
+  const original = messages.data?.[0]?.body ?? null
   const band = members.data
   const polled = rsvps.data
   const isSub = (r: Rsvp) => band.some((m) => m.id === r.member_id && m.is_substitute)
@@ -106,7 +108,7 @@ export default function InquiryDetail() {
 
       <Section title="Request" action={!editing && <button className="link text-sm" onClick={() => setEditing(true)}>Edit</button>}>
         {editing ? (
-          <InquiryForm initial={inquiry} submitLabel="Save" busy={busy} onCancel={() => setEditing(false)}
+          <InquiryForm initial={{ ...inquiry, raw_snippet: original }} showEmail={me.is_admin} submitLabel="Save" busy={busy} onCancel={() => setEditing(false)}
             onSubmit={async (d) => {
               if (await run(() => db.update<Inquiry>('gig_inquiries', inquiry.id, d), 'Saved')) setEditing(false)
             }} />
@@ -127,10 +129,10 @@ export default function InquiryDetail() {
             </div>
             {inquiry.notes && <p className="mt-2 whitespace-pre-wrap">{inquiry.notes}</p>}
             {me.is_admin && inquiry.gmail_thread_id && <p className="mt-2"><GmailLink threadId={inquiry.gmail_thread_id} account={inquiry.gmail_account} /></p>}
-            {inquiry.raw_snippet && (
+            {original && (
               <details className="mt-2">
                 <summary className="text-bear-muted">Original message</summary>
-                <p className="mt-2 max-h-72 overflow-y-auto whitespace-pre-wrap">{inquiry.raw_snippet}</p>
+                <p className="mt-2 max-h-72 overflow-y-auto whitespace-pre-wrap">{original}</p>
               </details>
             )}
           </div>
@@ -184,7 +186,7 @@ export default function InquiryDetail() {
       </Section>
 
       {me.is_admin && inquiry.status !== 'archived' && (
-        <ReplySection key={`${inquiry.id}-${inquiry.status}-${inquiry.gig_type}`} inquiry={inquiry} lineup={lineup} settings={settings} />
+        <ReplySection key={`${inquiry.id}-${inquiry.status}-${inquiry.gig_type}`} inquiry={inquiry} original={original} lineup={lineup} settings={settings} />
       )}
 
       {isOpen ? (
@@ -202,11 +204,11 @@ export default function InquiryDetail() {
   )
 }
 
-function ReplySection({ inquiry, lineup, settings }: { inquiry: Inquiry; lineup: Lineup; settings: BandSettings }) {
+function ReplySection({ inquiry, original, lineup, settings }: { inquiry: Inquiry; original: string | null; lineup: Lineup; settings: BandSettings }) {
   const { run, busy } = useRun()
   const [chosenKind, setKind] = useState<'accept' | 'decline' | null>(null)
   const [chosenLanguage, setLanguage] = useState<Language | null>(null)
-  const language = chosenLanguage ?? detectLanguage(inquiry.raw_snippet)
+  const language = chosenLanguage ?? detectLanguage(original)
   const [note, setNote] = useState('')
   const [edited, setEdited] = useState<string | null>(null)
   const [writing, setWriting] = useState(false)
