@@ -10,6 +10,7 @@ const FIELDS = `Fill in only what the message says or clearly implies, and use n
 - date: the first or preferred date, as yyyy-mm-dd. Dates are written day first. Without a year, take the next time that day comes around after the message was sent.
 - start_time and end_time: when the band plays, as HH:mm in 24-hour time. If only the event's own hours are known, leave these null and put the hours in details.
 - fee: the amount offered to the band in euro, as a number. For a range, take the lowest.
+- venue_name: the name of the place, such as a hall, bar or castle, also when that is all the message gives. A name alone is not an address.
 - venue_address: as complete as the message gives it, including the town.
 - event_type: a few words in the language of the message, such as "trouwfeest" or "zomerbar".
 - gig_size: small for up to about 100 guests or an intimate setting, medium for about 100 to 400, large for more or a festival. Use "unknown" when nothing points to a size.

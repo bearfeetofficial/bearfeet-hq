@@ -8,7 +8,7 @@ import { useMembers, useRows, useRun } from '../lib/hooks'
 import { db } from '../lib/supabase'
 import { fillTravel } from '../lib/travel'
 import type { Gig, GigPayout, Member } from '../lib/types'
-import { euro, longDate, MOVE_BACK } from '../utils/format'
+import { euro, longDate, mapUrl, MOVE_BACK } from '../utils/format'
 import { emptyPayoutRow, payoutRows, type PayoutRow } from '../utils/payoutRows'
 
 export default function GigDetail() {
@@ -49,9 +49,9 @@ function GigEditor({ gig, payouts, members, reload }: { gig: Gig; payouts: GigPa
   async function calculateKm() {
     const ok = await run(async () => {
       await save()
-      const problems = await fillTravel(g.id)
-      if (problems.length) problems.forEach((p) => toast(p, { icon: '🚗', duration: 6000 }))
-      else toast.success('Kilometers updated')
+      const { place, problems } = await fillTravel(g.id)
+      problems.forEach((p) => toast(p, { icon: '🚗', duration: 12000 }))
+      if (place && !problems.length) toast.success(`Kilometers calculated to ${place}`, { duration: 6000 })
     })
     if (ok) reload()
   }
@@ -108,6 +108,9 @@ function GigEditor({ gig, payouts, members, reload }: { gig: Gig; payouts: GigPa
       <Section title="Payout" action={
         <button type="button" className="btn-plain" disabled={busy} onClick={calculateKm}><RouteIcon size={16} aria-hidden /> Calculate km</button>
       }>
+        {gig.venue_lat != null && gig.venue_lng != null && (
+          <p className="-mt-2 mb-4 text-sm"><a className="link" href={mapUrl(`${gig.venue_lat},${gig.venue_lng}`)} target="_blank" rel="noreferrer">See the place used for the kilometers</a></p>
+        )}
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           <NumberField label="Fee (€)" value={g.gross_fee} empty={0} onNumber={(gross_fee) => setG({ ...g, gross_fee })} />
           <NumberField label="Per km (€)" value={g.km_rate} empty={0} onNumber={(km_rate) => setG({ ...g, km_rate })} />

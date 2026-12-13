@@ -124,7 +124,7 @@ async function handle(req, url, body) {
   }
   if (p === '/auth/v1/logout') return {}
   if (p === '/functions/v1/routing') {
-    if (body.action === 'geocode') return { lat: 51.2213, lng: 4.4005 }
+    if (body.action === 'geocode') return { lat: 51.2213, lng: 4.4005, label: body.address, sure: true }
     const rad = Math.PI / 180
     const dx = (body.to.lng - body.from.lng) * rad * Math.cos(body.from.lat * rad)
     return { km: Math.hypot(dx, (body.to.lat - body.from.lat) * rad) * 6371 * 1.25 }

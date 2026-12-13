@@ -70,6 +70,7 @@ function MemberForm({ member, onDone }: { member?: Member; onDone: () => void })
           try {
             spot = await geocode(m.home_address)
             if (!spot) toast.error('Saved, but this address was not found on the map.')
+            else if (!spot.sure) toast(`Please check: the map found "${spot.label}" for this address.`, { icon: '🚗', duration: 12000 })
           } catch (e) {
             toast.error(`Saved, but without a map position. ${(e as Error).message}`)
           }

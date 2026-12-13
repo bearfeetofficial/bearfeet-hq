@@ -1,6 +1,7 @@
 // Address lookup and driving distance via OpenRouteService, so the API key stays on the server.
 // Secret needed: ORS_API_KEY. Deploy with: supabase functions deploy routing
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { pickPlace } from '../_shared/places.ts'
 
 const ORS = 'https://api.heigit.org'
 const cors = {
@@ -32,10 +33,16 @@ Deno.serve(async (req) => {
     const body = await req.json()
 
     if (body.action === 'geocode' && typeof body.address === 'string') {
-      const params = new URLSearchParams({ text: body.address, size: '1' })
-      const data = await ors(`/pelias/v1/search?${params}`, key)
-      const hit = data.features?.[0]?.geometry?.coordinates
-      return json(hit ? { lat: hit[1], lng: hit[0] } : null)
+      const search = async (extra: Record<string, string>) => {
+        const data = await ors(`/pelias/v1/search?${new URLSearchParams({ text: body.address, size: '10', ...extra })}`, key)
+        return pickPlace(body.address, data.features ?? [])
+      }
+      if (!isPoint(body.near)) return json(await search({}))
+      // First around the band's homes, then everywhere
+      const lat = String(body.near.lat), lng = String(body.near.lng)
+      const close = await search({ 'boundary.circle.lat': lat, 'boundary.circle.lon': lng, 'boundary.circle.radius': '100' })
+      if (close?.sure) return json(close)
+      return json((await search({ 'focus.point.lat': lat, 'focus.point.lon': lng })) ?? close)
     }
 
     if (body.action === 'distance' && isPoint(body.from) && isPoint(body.to)) {

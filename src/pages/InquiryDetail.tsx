@@ -95,8 +95,8 @@ export default function InquiryDetail() {
     return run(async () => {
       const gigId = await db.rpc<string>('confirm_inquiry', { p_inquiry_id: inquiry.id })
       // The gig exists now; missing kilometers can still be filled in on its page
-      const problems = await fillTravel(gigId).catch((e: Error) => [e.message])
-      problems.forEach((p) => toast(p, { icon: '🚗', duration: 6000 }))
+      const { problems } = await fillTravel(gigId).catch((e: Error) => ({ problems: [e.message] }))
+      problems.forEach((p) => toast(p, { icon: '🚗', duration: 12000 }))
       navigate(`/gigs/${gigId}`)
     }, 'Gig confirmed')
   }
