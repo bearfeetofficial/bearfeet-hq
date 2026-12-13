@@ -60,6 +60,9 @@ export interface Inquiry {
   bring_pa: boolean | null
   status: InquiryStatus
   reply_draft_id: string | null
+  last_sent_at: string | null
+  last_received_at: string | null
+  settled_at: string | null
   notes: string | null
 }
 
@@ -67,6 +70,14 @@ export interface Inquiry {
 export interface InquiryMessage {
   inquiry_id: string
   body: string
+}
+
+/** The song list that goes with wedding replies. */
+export interface WeddingFile {
+  id: number
+  name: string
+  mime: string
+  data: string // base64
 }
 
 export interface Booker {

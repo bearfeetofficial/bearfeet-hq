@@ -1,7 +1,7 @@
 import { googleFetch, GoogleError } from './googleAuth'
 import { maybeGigRequest } from '../utils/gigWords'
 import { parseInquiry } from '../utils/inquiryParser'
-import type { Inquiry } from './types'
+import type { Inquiry, WeddingFile } from './types'
 
 const API = 'https://gmail.googleapis.com/gmail/v1/users/me'
 
@@ -19,7 +19,7 @@ interface GmailMessage {
   payload: GmailPart
 }
 
-export type InquiryCandidate = Omit<Inquiry, 'id' | 'status' | 'reply_draft_id' | 'booker_id' | 'proposed_date'> & {
+export type InquiryCandidate = Omit<Inquiry, 'id' | 'status' | 'reply_draft_id' | 'last_sent_at' | 'last_received_at' | 'settled_at' | 'booker_id' | 'proposed_date'> & {
   proposed_date: string | null
   sent_on: string
 }
@@ -57,7 +57,7 @@ const sentOn = (m: GmailMessage) => new Date(Number(m.internalDate)).toISOString
 export const gmailLink = (threadId: string, account: string | null) =>
   `https://mail.google.com/mail/${account ? `?authuser=${encodeURIComponent(account)}` : 'u/0/'}#all/${threadId}`
 
-const mailbox = async () => (await googleFetch<{ emailAddress: string }>(`${API}/profile`)).emailAddress
+export const mailbox = async () => (await googleFetch<{ emailAddress: string }>(`${API}/profile`)).emailAddress
 
 /** New emails, with whatever simple rules could read, split into possible requests and the rest. */
 export async function findInquiries(query: string, seenThreads: Set<string>, bandName: string): Promise<{ candidates: InquiryCandidate[]; unlikely: InquiryCandidate[]; more: boolean }> {
@@ -76,6 +76,21 @@ export async function findInquiries(query: string, seenThreads: Set<string>, ban
     }
   }
   return { candidates, unlikely, more: more || looked < ids.length }
+}
+
+/** When each side last wrote in a conversation, or null when it isn't in this mailbox (anymore). */
+export async function lastMessages(threadId: string): Promise<{ sent: string | null; received: string | null } | null> {
+  const thread = await googleFetch<{ messages?: GmailMessage[] }>(`${API}/threads/${threadId}?format=minimal`).catch((e: unknown) => {
+    if (e instanceof GoogleError && e.status === 404) return null
+    throw e
+  })
+  if (!thread) return null
+  const messages = (thread.messages ?? []).filter((m) => !m.labelIds?.some((l) => ['DRAFT', 'TRASH', 'SPAM'].includes(l)))
+  const last = (own: boolean) => {
+    const times = messages.filter((m) => isOwn(m) === own).map((m) => Number(m.internalDate))
+    return times.length ? new Date(Math.max(...times)).toISOString() : null
+  }
+  return { sent: last(true), received: last(false) }
 }
 
 export interface Conversation {
@@ -154,7 +169,7 @@ function toCandidate(message: GmailMessage, account: string): InquiryCandidate {
 }
 
 /** Creates the reply in the organiser's thread, or updates the draft made earlier. Returns the draft id. */
-export async function saveReplyDraft(inquiry: Inquiry, body: string): Promise<string> {
+export async function saveReplyDraft(inquiry: Inquiry, body: string, file?: WeddingFile): Promise<string> {
   let messageId = ''
   let references = ''
   let subject = inquiry.subject ?? 'Your gig request'
@@ -167,7 +182,7 @@ export async function saveReplyDraft(inquiry: Inquiry, body: string): Promise<st
     subject = header(original.payload, 'Subject') || subject
   }
   const message = {
-    raw: buildReply({ to: inquiry.sender_email, subject, body, messageId, references }),
+    raw: buildReply({ to: inquiry.sender_email, subject, body, messageId, references, file }),
     ...(inquiry.gmail_thread_id ? { threadId: inquiry.gmail_thread_id } : {}),
   }
   if (inquiry.reply_draft_id) {
@@ -182,7 +197,7 @@ export async function saveReplyDraft(inquiry: Inquiry, body: string): Promise<st
 }
 
 /** RFC 822 message, base64url-encoded as Gmail expects. */
-export function buildReply(m: { to: string; subject: string; body: string; messageId: string; references: string }): string {
+export function buildReply(m: { to: string; subject: string; body: string; messageId: string; references: string; file?: Pick<WeddingFile, 'name' | 'mime' | 'data'> }): string {
   const subject = /^re:/i.test(m.subject) ? m.subject : `Re: ${m.subject}`
   const oneLine = (s: string) => s.replace(/[\r\n]+/g, ' ').trim()
   const headers = [
@@ -192,11 +207,17 @@ export function buildReply(m: { to: string; subject: string; body: string; messa
       ? [`In-Reply-To: ${oneLine(m.messageId)}`, `References: ${oneLine(`${m.references} ${m.messageId}`)}`]
       : []),
     'MIME-Version: 1.0',
-    'Content-Type: text/plain; charset="UTF-8"',
-    'Content-Transfer-Encoding: base64',
   ]
-  const body = toBase64(m.body.replace(/\r?\n/g, '\r\n')).replace(/.{76}/g, '$&\r\n')
-  return toBase64(`${headers.join('\r\n')}\r\n\r\n${body}`).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  const lines = (base64: string) => base64.replace(/.{76}/g, '$&\r\n')
+  const text = `Content-Type: text/plain; charset="UTF-8"\r\nContent-Transfer-Encoding: base64\r\n\r\n${lines(toBase64(m.body.replace(/\r?\n/g, '\r\n')))}`
+  const name = m.file && encodeURIComponent(m.file.name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
+  const content = !m.file ? text : [
+    'Content-Type: multipart/mixed; boundary="bearfeet-hq-part"\r\n',
+    `--bearfeet-hq-part\r\n${text}`,
+    `--bearfeet-hq-part\r\nContent-Type: ${oneLine(m.file.mime)}\r\nContent-Disposition: attachment; filename*=UTF-8''${name}\r\nContent-Transfer-Encoding: base64\r\n\r\n${lines(m.file.data)}`,
+    '--bearfeet-hq-part--',
+  ].join('\r\n')
+  return toBase64(`${headers.join('\r\n')}\r\n${content}`).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 
 // RFC 2047: encoded words may be at most 75 characters, so long subjects are split

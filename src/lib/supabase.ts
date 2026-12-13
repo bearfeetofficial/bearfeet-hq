@@ -25,8 +25,8 @@ async function unwrap<T>(query: PromiseLike<Result>): Promise<T> {
 type Filter = Record<string, string>
 
 export const db = {
-  list<T>(table: string, filter: Filter = {}, order?: string) {
-    let query = supabase.from(table).select('*').match(filter)
+  list<T>(table: string, filter: Filter = {}, order?: string, columns = '*') {
+    let query = supabase.from(table).select(columns).match(filter)
     if (order) query = query.order(order)
     return unwrap<T[]>(query)
   },

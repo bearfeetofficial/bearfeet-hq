@@ -1,7 +1,9 @@
-import { ExternalLink } from 'lucide-react'
+import { ExternalLink, MailSearch } from 'lucide-react'
 import { gmailLink } from '../lib/gmailApi'
-import type { GigType, InquiryStatus } from '../lib/types'
-import { GIG_TYPES } from '../utils/format'
+import { useMailbox } from '../lib/mailbox'
+import type { GigType, Inquiry, InquiryStatus } from '../lib/types'
+import { conversation } from '../utils/conversation'
+import { GIG_TYPES, shortDate } from '../utils/format'
 import { Badge, type Tone } from './ui'
 
 const STATUS: Record<InquiryStatus, { label: string; tone: Tone }> = {
@@ -27,5 +29,22 @@ export function GmailLink({ threadId, account }: { threadId: string; account: st
     <a className="link inline-flex items-center gap-1 text-sm" href={gmailLink(threadId, account)} target="_blank" rel="noreferrer">
       <ExternalLink size={14} aria-hidden /> Open in Gmail
     </a>
+  )
+}
+
+export function ConversationBadge({ inquiry }: { inquiry: Inquiry }) {
+  const c = conversation(inquiry)
+  if (!c) return null
+  if (c.state === 'waiting') return <Badge tone="grey">You wrote {shortDate(c.since)}</Badge>
+  return c.state === 'replied' ? <Badge tone="green">They replied</Badge> : <Badge tone="grey">Not answered yet</Badge>
+}
+
+/** Looks for new requests and for replies. */
+export function CheckEmailButton() {
+  const { enabled, busy, more, check } = useMailbox()
+  return enabled && (
+    <button className="btn-primary" disabled={busy} onClick={check}>
+      <MailSearch size={18} aria-hidden /> {busy ? 'Checking…' : more ? 'Check more emails' : 'Check my email'}
+    </button>
   )
 }

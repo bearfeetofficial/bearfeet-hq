@@ -1,8 +1,10 @@
 import { checkCalendars, gigWindow } from './calendarApi'
 import { readMessage } from './extract'
-import { findInquiries, type InquiryCandidate } from './gmailApi'
+import { BATCH, findInquiries, lastMessages, mailbox, type InquiryCandidate } from './gmailApi'
 import { db } from './supabase'
 import type { Inquiry, Member, Rsvp } from './types'
+import { conversation } from '../utils/conversation'
+import { today } from '../utils/format'
 
 /** Looks up everyone's calendar for this request and stores free/busy per member. */
 export async function updateCalendars(inquiry: Inquiry, members: Member[]) {
@@ -13,6 +15,23 @@ export async function updateCalendars(inquiry: Inquiry, members: Member[]) {
   await Promise.all(
     rsvps.map((r) => db.update<Rsvp>('inquiry_rsvps', r.id, { calendar_status: statuses.get(calendarOf(r) ?? '') ?? 'unknown' })),
   )
+}
+
+/** Looks up who wrote last about each request, and returns the ones with a new reply. */
+export async function syncReplies(inquiries: Inquiry[]): Promise<Inquiry[]> {
+  const account = await mailbox()
+  const followed = inquiries.filter((i) => i.gmail_thread_id && i.status !== 'archived' && i.proposed_date >= today() && (i.gmail_account ?? account) === account)
+  const same = (a: string | null, b: string | null) => (a ? Date.parse(a) : 0) === (b ? Date.parse(b) : 0)
+  const news: Inquiry[] = []
+  for (let n = 0; n < followed.length; n += BATCH) {
+    await Promise.all(followed.slice(n, n + BATCH).map(async (i) => {
+      const last = await lastMessages(i.gmail_thread_id!)
+      if (!last || (same(last.sent, i.last_sent_at) && same(last.received, i.last_received_at))) return
+      const updated = await db.update<Inquiry>('gig_inquiries', i.id, { last_sent_at: last.sent, last_received_at: last.received })
+      if (!same(last.received, i.last_received_at) && conversation(updated)?.state === 'replied') news.push(updated)
+    }))
+  }
+  return news
 }
 
 type Scan = 'inbox' | 'past'

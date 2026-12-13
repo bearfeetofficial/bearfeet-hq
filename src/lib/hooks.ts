@@ -4,8 +4,8 @@ import toast from 'react-hot-toast'
 import { db } from './supabase'
 import type { BandSettings, Member } from './types'
 
-export function useRows<T>(table: string, filter: Record<string, string> = {}, order?: string) {
-  return useQuery({ queryKey: [table, filter, order], queryFn: () => db.list<T>(table, filter, order) })
+export function useRows<T>(table: string, filter: Record<string, string> = {}, order?: string, columns?: string) {
+  return useQuery({ queryKey: [table, filter, order, columns], queryFn: () => db.list<T>(table, filter, order, columns) })
 }
 
 export function useMembers() {

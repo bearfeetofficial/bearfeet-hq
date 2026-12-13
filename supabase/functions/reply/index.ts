@@ -20,6 +20,7 @@ Stay with the facts:
 - If no fee was mentioned, ask about the budget. Don't name an amount unless the facts give one.
 - If the facts say the lineup is smaller than usual or includes a substitute, mention it in a relaxed, positive way.
 - If the facts list earlier gigs for this organizer, refer to the last one warmly in a few words.
+- If the facts name an attached file, say in a few words that it is attached.
 - When declining, thank them, be clear that this date does not work, and leave the door open. Don't say which band member can't make it or why.
 
 If there is a <standard_reply>, it is the band's own fixed email for wedding requests, and your reply is that email made personal:
@@ -88,6 +89,7 @@ Deno.serve(async (req) => {
         includes_substitute: playing.some((a) => a.member!.is_substitute),
       }),
       about_the_band: band.reply_notes ?? undefined,
+      attached_file: typeof body.attachment === 'string' ? body.attachment.slice(0, 200) : undefined,
       must_mention: typeof body.note === 'string' && body.note.trim() ? body.note.trim().slice(0, 1000) : undefined,
     }
     const language = LANGUAGES[body.language]

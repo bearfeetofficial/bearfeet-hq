@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { CalendarSearch, Copy, Mail, Sparkles } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { GigTypeBadge, GmailLink, InquiryBadge } from '../components/inquiry'
+import { ConversationBadge, GigTypeBadge, GmailLink, InquiryBadge } from '../components/inquiry'
 import { InquiryForm } from '../components/InquiryForm'
 import { Badge, Empty, Field, Loading, MapLink, PageHeader, Section, Select, TextArea, type Tone } from '../components/ui'
 import { useMe } from '../lib/auth'
@@ -12,8 +12,9 @@ import { useMembers, useRows, useRun, useSettings } from '../lib/hooks'
 import { updateCalendars } from '../lib/inquiries'
 import { callFunction, db } from '../lib/supabase'
 import { fillTravel } from '../lib/travel'
-import type { BandSettings, CalendarStatus, Inquiry, InquiryMessage, Rsvp, RsvpResponse } from '../lib/types'
-import { euro, longDate, timeRange } from '../utils/format'
+import type { BandSettings, CalendarStatus, Inquiry, Gig, InquiryMessage, Rsvp, RsvpResponse, WeddingFile } from '../lib/types'
+import { conversation } from '../utils/conversation'
+import { euro, longDate, MOVE_BACK, timeRange } from '../utils/format'
 import { detectLanguage, type Language } from '../utils/language'
 import { judgeLineup, type Lineup, type Verdict } from '../utils/lineup'
 import { pollMailto, pollMessage, replyText, weddingText } from '../utils/messageTemplates'
@@ -43,6 +44,7 @@ export default function InquiryDetail() {
   const inquiries = useRows<Inquiry>('gig_inquiries', { id: id! })
   const rsvps = useRows<Rsvp>('inquiry_rsvps', { inquiry_id: id! })
   const messages = useRows<InquiryMessage>('inquiry_messages', { inquiry_id: id! }) // empty unless you are an admin
+  const gigs = useRows<Gig>('gigs', { inquiry_id: id! })
   const members = useMembers()
   const settings = useSettings()
   const [editing, setEditing] = useState(false)
@@ -128,7 +130,15 @@ export default function InquiryDetail() {
               {inquiry.bring_pa != null && <Badge tone={inquiry.bring_pa ? 'amber' : 'green'}>{inquiry.bring_pa ? 'Bring our PA' : 'PA is there'}</Badge>}
             </div>
             {inquiry.notes && <p className="mt-2 whitespace-pre-wrap">{inquiry.notes}</p>}
-            {me.is_admin && inquiry.gmail_thread_id && <p className="mt-2"><GmailLink threadId={inquiry.gmail_thread_id} account={inquiry.gmail_account} /></p>}
+            {me.is_admin && inquiry.gmail_thread_id && (
+              <p className="mt-2 flex flex-wrap items-center gap-3">
+                <GmailLink threadId={inquiry.gmail_thread_id} account={inquiry.gmail_account} />
+                <ConversationBadge inquiry={inquiry} />
+                {['replied', 'unanswered'].includes(conversation(inquiry)?.state ?? '') && (
+                  <button className="link text-sm" disabled={busy} onClick={() => run(() => db.update<Inquiry>('gig_inquiries', inquiry.id, { settled_at: inquiry.last_received_at }))}>No answer needed</button>
+                )}
+              </p>
+            )}
             {original && (
               <details className="mt-2">
                 <summary className="text-bear-muted">Original message</summary>
@@ -196,7 +206,14 @@ export default function InquiryDetail() {
           <button className="btn-plain" disabled={busy} onClick={() => setStatus('archived', 'Archived')}>Archive</button>
         </div>
       ) : (
-        inquiry.status !== 'accepted' && (
+        inquiry.status === 'accepted' ? (
+          <div className="flex flex-wrap items-center gap-4">
+            {gigs.data?.[0] && <Link className="link" to={`/gigs/${gigs.data[0].id}`}>Go to the gig</Link>}
+            <button className="btn-plain" disabled={busy} onClick={() => {
+              if (!gigs.data?.[0] || window.confirm(MOVE_BACK)) run(() => db.rpc('reopen_inquiry', { p_inquiry_id: inquiry.id }), 'Moved back to requests')
+            }}>Move back to requests</button>
+          </div>
+        ) : (
           <button className="btn-plain" disabled={busy} onClick={() => setStatus(polled.some((r) => r.response === 'pending') ? 'polling' : 'ready_to_reply', 'Reopened')}>Reopen request</button>
         )
       )}
@@ -212,15 +229,18 @@ function ReplySection({ inquiry, original, lineup, settings }: { inquiry: Inquir
   const [note, setNote] = useState('')
   const [edited, setEdited] = useState<string | null>(null)
   const [writing, setWriting] = useState(false)
+  const files = useRows<WeddingFile>('wedding_file', {}, undefined, 'id,name')
+  const [attach, setAttach] = useState(!inquiry.last_sent_at)
   const kind = chosenKind ?? (inquiry.status === 'declined' || (inquiry.status !== 'accepted' && ['impossible', 'too_few'].includes(lineup.verdict)) ? 'decline' : 'accept')
   const wedding = inquiry.gig_type === 'wedding'
   const ownReply = wedding && kind === 'accept' ? settings.wedding_reply : null
+  const fileName = wedding && kind === 'accept' ? files.data?.[0]?.name : undefined
   const text = edited ?? (ownReply ? weddingText(ownReply, inquiry, language) : replyText(kind, inquiry, settings.band_name, language))
 
   const writeWithAi = async () => {
     setWriting(true)
     await run(async () => {
-      const reply = await callFunction<{ text: string }>('reply', { inquiry_id: inquiry.id, kind, language, note }, 'AI replies are not set up yet (see the README)')
+      const reply = await callFunction<{ text: string }>('reply', { inquiry_id: inquiry.id, kind, language, note, attachment: attach ? fileName : undefined }, 'AI replies are not set up yet (see the README)')
       setKind(kind) // keep it fixed: this text belongs to it
       setEdited(reply.text)
     }, 'Written. Check it before you use it.')
@@ -228,7 +248,8 @@ function ReplySection({ inquiry, original, lineup, settings }: { inquiry: Inquir
   }
   const createDraft = () =>
     run(async () => {
-      const reply_draft_id = await saveReplyDraft(inquiry, text)
+      const [file] = fileName && attach ? await db.list<WeddingFile>('wedding_file') : []
+      const reply_draft_id = await saveReplyDraft(inquiry, text, file)
       await db.update<Inquiry>('gig_inquiries', inquiry.id, { reply_draft_id })
     }, 'Draft is ready in Gmail')
 
@@ -263,6 +284,11 @@ function ReplySection({ inquiry, original, lineup, settings }: { inquiry: Inquir
         </p>
       )}
       <TextArea label="Message" rows={14} value={text} onChange={setEdited} />
+      {fileName && (
+        <label className="mt-3 flex items-center gap-2 text-sm">
+          <input type="checkbox" className="size-5 accent-bear-amber" checked={attach} onChange={(e) => setAttach(e.target.checked)} /> Attach {fileName} to the Gmail draft
+        </label>
+      )}
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <button className="btn-plain" disabled={busy || !isGoogleConfigured} onClick={createDraft}>
           {inquiry.reply_draft_id ? 'Update Gmail draft' : 'Create Gmail draft'}

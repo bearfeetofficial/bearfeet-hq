@@ -13,6 +13,17 @@ describe('gmail', () => {
     expect(Buffer.from(body, 'base64').toString()).toBe('Hé\r\nhallo')
   })
 
+  it('attaches a file', () => {
+    const data = Buffer.from('%PDF song list '.repeat(20)).toString('base64')
+    const raw = Buffer.from(buildReply({ to: 'a@b.c', subject: 'x', body: 'Hé', messageId: '', references: '', file: { name: "Hanne's été.pdf", mime: 'application/pdf', data } }), 'base64url').toString()
+    expect(raw).toMatch(/^To: a@b\.c\r\nSubject: Re: x\r\nMIME-Version: 1\.0\r\nContent-Type: multipart\/mixed; boundary="bearfeet-hq-part"\r\n\r\n--bearfeet-hq-part\r\n/)
+    const [, text, file, end] = raw.split('--bearfeet-hq-part')
+    expect(Buffer.from(text.split('\r\n\r\n')[1], 'base64').toString()).toBe('Hé')
+    expect(file).toContain("filename*=UTF-8''Hanne%27s%20%C3%A9t%C3%A9.pdf")
+    expect(file.split('\r\n\r\n')[1].replace(/\r\n/g, '')).toBe(data)
+    expect(end).toBe('--')
+  })
+
   it('links to the conversation in the right mailbox', () => {
     expect(gmailLink('18c2', 'band+x@gmail.com')).toBe('https://mail.google.com/mail/?authuser=band%2Bx%40gmail.com#all/18c2')
     expect(gmailLink('18c2', null)).toBe('https://mail.google.com/mail/u/0/#all/18c2')

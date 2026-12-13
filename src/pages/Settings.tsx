@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { LogOut, Plus } from 'lucide-react'
+import { FileUp, LogOut, Plus } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { Badge, Field, Loading, NumberField, PageHeader, Section, TextArea } from '../components/ui'
 import { useMe } from '../lib/auth'
-import { useMembers, useRun, useSettings } from '../lib/hooks'
+import { useMembers, useRows, useRun, useSettings } from '../lib/hooks'
 import { db, supabase } from '../lib/supabase'
 import { geocode } from '../lib/travel'
-import type { BandSettings, Member } from '../lib/types'
+import type { BandSettings, Member, WeddingFile } from '../lib/types'
 
 export default function Settings() {
   const me = useMe()
@@ -46,6 +46,7 @@ export default function Settings() {
         </ul>
       </Section>
       {me.is_admin && <BandForm settings={settings} />}
+      {me.is_admin && <WeddingFileForm />}
       <PasswordForm />
     </>
   )
@@ -142,6 +143,37 @@ function BandForm({ settings }: { settings: BandSettings }) {
         <p className="text-sm text-bear-muted sm:col-span-3">New rates apply to new gigs. Existing gigs keep their own.</p>
         <div><button className="btn-primary" disabled={busy}>Save</button></div>
       </form>
+    </Section>
+  )
+}
+
+function WeddingFileForm() {
+  const { run, busy } = useRun()
+  const files = useRows<WeddingFile>('wedding_file', {}, undefined, 'id,name')
+  const name = files.data?.[0]?.name
+  const save = (file?: File) => file && run(async () => {
+    if (file.size > 2_000_000) throw new Error('This file is too big. Keep it under 2 MB, for example as a PDF.')
+    const url = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(reader.result as string)
+      reader.onerror = () => reject(new Error('This file could not be read'))
+      reader.readAsDataURL(file)
+    })
+    await db.upsert<WeddingFile>('wedding_file', [{ id: 1, name: file.name, mime: file.type || 'application/octet-stream', data: url.slice(url.indexOf(',') + 1) }], 'id')
+  }, 'Song list saved')
+  return (
+    <Section title="Song list for weddings">
+      <p className="mb-4 text-sm text-bear-muted">{name ? <>Goes with your wedding replies: <span className="text-bear-text">{name}</span></> : 'Add a file, such as a PDF, to attach it to your wedding replies.'}</p>
+      <div className="flex flex-wrap gap-2">
+        <label className="btn-plain cursor-pointer focus-within:ring-2 focus-within:ring-bear-amber">
+          <FileUp size={16} aria-hidden /> {name ? 'Replace' : 'Choose a file'}
+          <input type="file" className="sr-only" disabled={busy} onChange={(e) => {
+            save(e.target.files?.[0])
+            e.target.value = ''
+          }} />
+        </label>
+        {name && <button className="btn-plain" disabled={busy} onClick={() => run(() => db.remove('wedding_file', '1'), 'Removed')}>Remove</button>}
+      </div>
     </Section>
   )
 }

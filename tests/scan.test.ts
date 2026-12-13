@@ -1,12 +1,12 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { BATCH } from '../src/lib/gmailApi'
-import { scanInbox } from '../src/lib/inquiries'
+import { scanInbox, syncReplies } from '../src/lib/inquiries'
 import { addPastGig, scanPastGigs } from '../src/lib/pastGigs'
-import type { BandSettings } from '../src/lib/types'
+import type { BandSettings, Inquiry } from '../src/lib/types'
 
-const fake = vi.hoisted(() => ({ googleFetch: vi.fn(), callFunction: vi.fn(), list: vi.fn(), upsert: vi.fn(), insert: vi.fn(), rpc: vi.fn() }))
+const fake = vi.hoisted(() => ({ googleFetch: vi.fn(), callFunction: vi.fn(), list: vi.fn(), upsert: vi.fn(), insert: vi.fn(), update: vi.fn(), rpc: vi.fn() }))
 vi.mock('../src/lib/googleAuth', () => ({ googleFetch: fake.googleFetch, GoogleError: Error }))
-vi.mock('../src/lib/supabase', () => ({ callFunction: fake.callFunction, db: { list: fake.list, upsert: fake.upsert, insert: fake.insert, rpc: fake.rpc } }))
+vi.mock('../src/lib/supabase', () => ({ callFunction: fake.callFunction, db: { list: fake.list, upsert: fake.upsert, insert: fake.insert, update: fake.update, rpc: fake.rpc } }))
 
 const b64 = (s: string) => Buffer.from(s).toString('base64url')
 const message = (thread: string, text: string, labelIds: string[] = ['INBOX']) => ({
@@ -108,4 +108,33 @@ it('gives only possible requests to the AI, and shows the rest', async () => {
   expect(r.requests.map((c) => c.gmail_thread_id)).toEqual(['mail70'])
   expect(r.skipped).toHaveLength(99)
   expect(r.more).toBe(true)
+})
+
+it('sees who wrote last about each request', async () => {
+  const at = (day: number) => new Date(Date.UTC(2026, 11, day)).toISOString()
+  const msg = (day: number, ...labelIds: string[]) => ({ internalDate: String(Date.parse(at(day))), labelIds })
+  const threads: Record<string, unknown[]> = {
+    replied: [msg(1, 'INBOX'), msg(2, 'SENT'), msg(3, 'INBOX')],
+    waiting: [msg(1, 'INBOX'), msg(2, 'SENT'), msg(4, 'DRAFT', 'SENT')],
+    same: [msg(1, 'INBOX')],
+  }
+  fake.googleFetch.mockImplementation(async (url: string) => {
+    if (url.endsWith('/profile')) return { emailAddress: 'band@x.be' }
+    const t = url.match(/threads\/([^?]+)/)![1]
+    if (!threads[t]) throw Object.assign(new Error('Not found'), { status: 404 })
+    return { messages: threads[t] }
+  })
+  const inquiry = (id: string, extra: Partial<Inquiry> = {}) =>
+    ({ id, gmail_thread_id: id, gmail_account: null, status: 'polling', proposed_date: '2999-01-01', last_sent_at: null, last_received_at: null, settled_at: null, ...extra }) as Inquiry
+  const all = [
+    inquiry('replied'), inquiry('waiting'), inquiry('same', { last_received_at: '2026-12-01T00:00:00+00:00' }), inquiry('deleted'),
+    inquiry('other', { gmail_account: 'else@x.be' }), inquiry('old', { proposed_date: '2020-01-01' }), inquiry('gone', { status: 'archived' }), inquiry('hand', { gmail_thread_id: null }),
+  ]
+  fake.update.mockImplementation(async (_: string, id: string, changes: object) => ({ ...all.find((i) => i.id === id), ...changes }))
+  expect((await syncReplies(all)).map((i) => i.id)).toEqual(['replied'])
+  expect(fake.update.mock.calls).toEqual([
+    ['gig_inquiries', 'replied', { last_sent_at: at(2), last_received_at: at(3) }],
+    ['gig_inquiries', 'waiting', { last_sent_at: at(2), last_received_at: at(1) }],
+  ])
+  expect(fake.googleFetch).toHaveBeenCalledTimes(5) // the mailbox and four conversations
 })

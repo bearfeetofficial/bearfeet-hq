@@ -21,3 +21,4 @@ export function parseDuration(text: string): number | null {
 }
 
 export const GIG_TYPES: Record<GigType, string> = { wedding: 'Wedding ceremony', event: 'Event' }
+export const MOVE_BACK = 'Move this back to the requests? The gig is removed, with its payouts, set list and notes. The request and everyone\'s answers stay.'

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Session } from '@supabase/supabase-js'
+import { MailboxProvider } from './components/MailboxProvider'
 import { Layout } from './components/Layout'
 import { Centered, Loading } from './components/ui'
 import { MemberContext } from './lib/auth'
@@ -81,24 +82,26 @@ function PrivateApp({ authError }: { authError: string | null }) {
   }
   return (
     <MemberContext value={me.data}>
-      <Routes>
-        <Route element={<Layout />}>
-          <Route index element={<Dashboard />} />
-          <Route path="inquiries" element={<Inquiries />} />
-          <Route path="inquiries/:id" element={<InquiryDetail />} />
-          <Route path="gigs" element={<GigsList />} />
-          <Route path="gigs/:id" element={<GigDetail />} />
-          <Route path="bookers" element={<Bookers />} />
-          <Route path="bookers/add" element={<AddBookers />} />
-          <Route path="bookers/:id" element={<BookerDetail />} />
-          <Route path="rehearsals" element={<Rehearsals />} />
-          <Route path="rehearsals/:id" element={<RehearsalDetail />} />
-          <Route path="setlists" element={<Setlists />} />
-          <Route path="setlists/:id" element={<SetlistDetail />} />
-          <Route path="settings" element={<Settings />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Route>
-      </Routes>
+      <MailboxProvider>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route index element={<Dashboard />} />
+            <Route path="inquiries" element={<Inquiries />} />
+            <Route path="inquiries/:id" element={<InquiryDetail />} />
+            <Route path="gigs" element={<GigsList />} />
+            <Route path="gigs/:id" element={<GigDetail />} />
+            <Route path="bookers" element={<Bookers />} />
+            <Route path="bookers/add" element={<AddBookers />} />
+            <Route path="bookers/:id" element={<BookerDetail />} />
+            <Route path="rehearsals" element={<Rehearsals />} />
+            <Route path="rehearsals/:id" element={<RehearsalDetail />} />
+            <Route path="setlists" element={<Setlists />} />
+            <Route path="setlists/:id" element={<SetlistDetail />} />
+            <Route path="settings" element={<Settings />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Route>
+        </Routes>
+      </MailboxProvider>
     </MemberContext>
   )
 }

@@ -8,7 +8,7 @@ import { useMembers, useRows, useRun } from '../lib/hooks'
 import { db } from '../lib/supabase'
 import { fillTravel } from '../lib/travel'
 import type { Gig, GigPayout, Member } from '../lib/types'
-import { euro, longDate } from '../utils/format'
+import { euro, longDate, MOVE_BACK } from '../utils/format'
 import { emptyPayoutRow, payoutRows, type PayoutRow } from '../utils/payoutRows'
 
 export default function GigDetail() {
@@ -182,8 +182,13 @@ function GigEditor({ gig, payouts, members, reload }: { gig: Gig; payouts: GigPa
         </dl>
       </Section>
 
-      <div className="flex justify-between">
+      <div className="flex flex-wrap justify-between gap-2">
         <button className="btn-primary" disabled={busy}>Save</button>
+        {gig.inquiry_id && (
+          <button type="button" className="btn-plain sm:ml-auto" disabled={busy} onClick={async () => {
+            if (window.confirm(MOVE_BACK) && (await run(() => db.rpc('reopen_inquiry', { p_inquiry_id: gig.inquiry_id }), 'Moved back to requests'))) navigate(`/inquiries/${gig.inquiry_id}`)
+          }}>Move back to requests</button>
+        )}
         <button type="button" className="btn-danger" disabled={busy} onClick={async () => {
           if (window.confirm(`Delete "${gig.title}" and its payouts? This can't be undone.`) && (await run(() => db.remove('gigs', gig.id), 'Gig deleted'))) navigate('/gigs')
         }}>Delete gig</button>

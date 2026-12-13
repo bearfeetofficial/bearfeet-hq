@@ -78,6 +78,10 @@ async function getToken(): Promise<string> {
   })
 }
 
+/** Asks for access when there is none. Call it right after a click, or the popup is blocked. */
+export const connectGoogle = () => getToken()
+export const isConnected = () => Boolean(token && token.expiresAt > Date.now())
+
 export class GoogleError extends Error {
   status: number
   constructor(status: number, message: string) {

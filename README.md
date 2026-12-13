@@ -95,6 +95,8 @@ database rules decide who sees what. Never put the Supabase `service_role` key o
 - Nobody can confirm a gig when an essential member said no, and substitutes can't replace them.
 - Requests are either a wedding ceremony or an event. For a wedding, only members ticked as playing weddings are
   asked, and the reply starts from the standard wedding email under Settings.
+- "Check my email" looks for new requests and for replies to existing ones, and repeats every 5 minutes while the app
+  is open and connected. Google's access lasts about an hour. Replies outside the original Gmail conversation aren't seen.
 - Original emails are visible to admins only. Members see the details and notes taken from them.
 - Substitutes only answer through their own link. They can't log in or see band data.
 - An availability link works for whoever has it, so it only ever shows that one request.

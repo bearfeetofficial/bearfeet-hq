@@ -274,3 +274,39 @@ describe('original emails', () => {
     expect(await original(ADMIN)).toEqual([])
   })
 })
+
+describe('moving a gig back to the requests', () => {
+  const id = async () => (await db.query('select id from gig_inquiries')).rows[0].id
+  const status = async () => (await db.query('select status from gig_inquiries')).rows[0].status
+
+  it('removes the gig and keeps the answers', async () => {
+    const i = await id()
+    await db.exec(`update inquiry_rsvps set response = 'available' where member_id = (select id from members where name = 'Ann')`)
+    await q(ADMIN, 'select confirm_inquiry($1)', [i])
+    expect(await status()).toBe('accepted')
+    await q(MEMBER, 'select reopen_inquiry($1)', [i])
+    expect(await status()).toBe('polling')
+    expect((await db.query('select id from gigs')).rows).toEqual([])
+    expect((await db.query(`select response from inquiry_rsvps order by response`)).rows).toEqual([{ response: 'available' }, { response: 'pending' }])
+    await q(ADMIN, 'select confirm_inquiry($1)', [i])
+    expect(await status()).toBe('accepted')
+  })
+
+  it('refuses strangers, and gigs that were paid out', async () => {
+    const i = await id()
+    await q(ADMIN, 'select confirm_inquiry($1)', [i])
+    await expect(q(null, 'select reopen_inquiry($1)', [i])).rejects.toThrow(/permission denied/)
+    await expect(q(STRANGER, 'select reopen_inquiry($1)', [i])).rejects.toThrow('Inquiry not found')
+    await db.exec('update gig_payouts set is_paid = true')
+    await expect(q(ADMIN, 'select reopen_inquiry($1)', [i])).rejects.toThrow('marked as paid')
+    expect((await db.query('select id from gigs')).rows).toHaveLength(1)
+  })
+})
+
+it('keeps the song list for admins', async () => {
+  await q(ADMIN, `insert into wedding_file (name, mime, data) values ('songs.pdf', 'application/pdf', 'AAAA')`)
+  expect(await q(ADMIN, 'select name from wedding_file')).toHaveLength(1)
+  expect(await q(MEMBER, 'select name from wedding_file')).toEqual([])
+  await expect(q(null, 'select name from wedding_file')).rejects.toThrow(/permission denied/)
+  await expect(q(ADMIN, `update wedding_file set data = repeat('A', 2900000)`)).rejects.toThrow(/check constraint/)
+})

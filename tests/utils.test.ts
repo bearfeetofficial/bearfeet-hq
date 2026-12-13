@@ -6,6 +6,7 @@ import { judgeLineup } from '../src/utils/lineup'
 import { replyText, weddingText } from '../src/utils/messageTemplates'
 import { bookerHistory, notPlayedYet, worthContacting } from '../src/utils/bookers'
 import { cleanContacts, contactsFromTable, inParts } from '../src/utils/contacts'
+import { conversation } from '../src/utils/conversation'
 import { maybeGigRequest } from '../src/utils/gigWords'
 import { cleanExtraction } from '../src/utils/extraction'
 import type { Booker, Gig, Inquiry, Member, Rsvp, RsvpResponse } from '../src/lib/types'
@@ -176,4 +177,10 @@ describe('possible gig requests', () => {
     'Uw pakket is onderweg en wordt morgen geleverd', 'Trouwens, dit bericht is vertrouwelijk', 'Eventueel bellen we je morgen', 'Your invoice for December is attached',
     'Het concept van de factuur', 'Votre facture est prête', 'Bekijk https://shop.test/festival',
   ])('leaves out: %s', (text) => expect(maybeGigRequest(text, 'Bearfeet')).toBe(false))
+})
+
+it('knows whose turn it is in a conversation', () => {
+  const c = (last_sent_at: string | null, last_received_at: string | null, settled_at: string | null = null) => conversation({ last_sent_at, last_received_at, settled_at })?.state
+  const [a, b] = ['2026-12-01T10:00:00Z', '2026-12-02T10:00:00+00:00']
+  expect([c(null, null), c(null, a), c(b, a), c(a, b), c(a, b, b), c(a, b, a)]).toEqual([undefined, 'unanswered', 'waiting', 'replied', undefined, 'replied'])
 })
