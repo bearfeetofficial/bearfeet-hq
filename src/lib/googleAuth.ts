@@ -21,6 +21,7 @@ interface Google {
       initTokenClient(config: {
         client_id: string
         scope: string
+        include_granted_scopes?: boolean
         callback: (r: TokenResponse) => void
         error_callback: (e: { type: string; message?: string }) => void
       }): { requestAccessToken(): void }
@@ -38,44 +39,54 @@ export const isGoogleConfigured = Boolean(CLIENT_ID)
 let token: { value: string; expiresAt: number } | null = null
 let script: Promise<void> | null = null
 
-/** Call when a page with Google buttons opens, so the popup isn't delayed (and blocked) by loading. */
-export function preloadGoogle(): Promise<void> {
-  script ??= new Promise<void>((resolve, reject) => {
+export function loadScript(src: string, failed: string): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
     const el = document.createElement('script')
-    el.src = 'https://accounts.google.com/gsi/client'
+    el.src = src
     el.onload = () => resolve()
     el.onerror = () => {
-      script = null
       el.remove()
-      reject(new Error('Could not load Google sign-in. Check your connection or ad blocker.'))
+      reject(new Error(failed))
     }
     document.head.append(el)
+  })
+}
+
+/** Call when a page with Google buttons opens, so the popup isn't delayed (and blocked) by loading. */
+export function preloadGoogle(): Promise<void> {
+  script ??= loadScript('https://accounts.google.com/gsi/client', 'Could not load Google sign-in. Check your connection or ad blocker.').catch((e: unknown) => {
+    script = null
+    throw e
   })
   return script
 }
 
-async function getToken(): Promise<string> {
-  if (token && token.expiresAt > Date.now()) return token.value
+/** Opens Google's popup. With `only`, the token can do nothing but these scopes, whatever was allowed before. */
+export async function askGoogle(scopes: string[], refused: string, only = false): Promise<{ value: string; expiresAt: number }> {
   if (!CLIENT_ID) throw new Error('VITE_GOOGLE_CLIENT_ID is not set. See the README.')
   await preloadGoogle()
   return new Promise((resolve, reject) => {
     window.google!.accounts.oauth2
       .initTokenClient({
         client_id: CLIENT_ID,
-        scope: SCOPES.join(' '),
+        scope: scopes.join(' '),
+        include_granted_scopes: !only,
         callback: (r) => {
           if (!r.access_token) return reject(new Error(r.error_description ?? r.error ?? 'Google sign-in failed'))
           const granted = r.scope?.split(' ') ?? []
-          if (!SCOPES.every((s) => granted.includes(s)))
-            return reject(new Error('Please tick all the Gmail and Calendar permissions in the Google popup.'))
-          token = { value: r.access_token, expiresAt: Date.now() + (Number(r.expires_in) - 60) * 1000 }
-          resolve(token.value)
+          if (!scopes.every((s) => granted.includes(s))) return reject(new Error(refused))
+          resolve({ value: r.access_token, expiresAt: Date.now() + (Number(r.expires_in) - 60) * 1000 })
         },
         error_callback: (e) =>
           reject(new Error(e.type === 'popup_failed_to_open' ? 'Your browser blocked the Google popup. Allow popups and try again.' : 'Google sign-in was cancelled')),
       })
       .requestAccessToken()
   })
+}
+
+async function getToken(): Promise<string> {
+  if (!token || token.expiresAt <= Date.now()) token = await askGoogle(SCOPES, 'Please tick all the Gmail and Calendar permissions in the Google popup.')
+  return token.value
 }
 
 /** Asks for access when there is none. Call it right after a click, or the popup is blocked. */

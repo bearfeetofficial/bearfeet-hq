@@ -77,6 +77,8 @@ past gigs. A pasted contact list with column names is read in the browser; any o
    English words, typos included: `src/utils/gigWords.ts`) and gives only those to the AI. Change which emails it looks
    through under Settings, for example to `label:Gig-Requests` if you label requests yourself.
 6. Bandmates share their calendar with you ("See only free/busy") and fill in their calendar ID.
+7. To import songs from Google Drive, also enable the **Google Drive API** and **Google Picker API**. The app asks for
+   `drive.file`, which only opens the files you pick in Google's own window. The texts go to your database, not to the AI.
 
 ### 5. Publish
 

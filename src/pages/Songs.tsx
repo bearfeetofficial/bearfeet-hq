@@ -1,9 +1,11 @@
 import { useState } from 'react'
-import { Plus } from 'lucide-react'
+import { FolderInput, Plus } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { Link } from 'react-router-dom'
 import { SetlistTabs } from '../components/SetlistTabs'
 import { Empty, Field, Loading, PageHeader, RowLink, Section, TextArea } from '../components/ui'
 import { useMe } from '../lib/auth'
+import { isGoogleConfigured } from '../lib/googleAuth'
 import { useRows, useRun } from '../lib/hooks'
 import { db } from '../lib/supabase'
 import type { Song } from '../lib/types'
@@ -33,7 +35,10 @@ export default function Songs() {
 
   return (
     <>
-      <PageHeader title="Songs">{me.is_admin && <button className="btn-primary" onClick={() => setAdding(true)}><Plus size={18} aria-hidden /> Add songs</button>}</PageHeader>
+      <PageHeader title="Songs">
+        {me.is_admin && isGoogleConfigured && <Link className="btn-plain" to="/setlists/import"><FolderInput size={18} aria-hidden /> Import from Google Drive</Link>}
+        {me.is_admin && <button className="btn-primary" onClick={() => setAdding(true)}><Plus size={18} aria-hidden /> Add songs</button>}
+      </PageHeader>
       <SetlistTabs />
       {adding && (
         <Section title="Add songs">

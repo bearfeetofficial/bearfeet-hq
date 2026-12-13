@@ -1,0 +1,196 @@
+import { useEffect, useState } from 'react'
+import { FolderInput } from 'lucide-react'
+import toast from 'react-hot-toast'
+import { useNavigate } from 'react-router-dom'
+import { Empty, Field, Loading, NumberField, PageHeader, Section, Select } from '../components/ui'
+import { pickFiles, preloadPicker, readText, type DriveFile } from '../lib/driveApi'
+import { isGoogleConfigured, preloadGoogle } from '../lib/googleAuth'
+import { useRows, useRun } from '../lib/hooks'
+import { db } from '../lib/supabase'
+import type { Setlist, Song } from '../lib/types'
+import { isDocument, isSound, knownSongs, planImport, setlistLines, suggest, titleKey, type ImportDoc, type ImportPlan, type ImportSound, type SetlistLine } from '../utils/songImport'
+
+const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+
+async function save({ create, update, setlists }: ImportPlan) {
+  if (create.length) await db.upsert<Song>('songs', create, 'id')
+  for (const { id, changes } of update) await db.update<Song>('songs', id, changes)
+  for (const { title, items } of setlists) {
+    const { id } = await db.insert<Setlist>('setlists', { title })
+    try {
+      await db.rpc('save_setlist_items', { p_setlist_id: id, p_items: items })
+    } catch (e) {
+      await db.remove('setlists', id) // an empty one would be skipped as "already there" the next time
+      throw e
+    }
+  }
+}
+
+export default function ImportSongs() {
+  const library = useRows<Song>('songs', {}, 'title')
+  const setlists = useRows<Setlist>('setlists', {}, 'title')
+  const navigate = useNavigate()
+  const { run, busy } = useRun()
+  const [docs, setDocs] = useState<ImportDoc[]>([])
+  const [sounds, setSounds] = useState<ImportSound[]>([])
+  const [reading, setReading] = useState(false)
+  useEffect(() => {
+    if (!isGoogleConfigured) return
+    preloadGoogle().catch(() => {}) // reported after the click
+    preloadPicker().catch(() => {})
+  }, [])
+  if (library.isPending || setlists.isPending) return <Loading />
+  if (!library.data || !setlists.data) return <Empty>Could not load your songs. Reload the page to try again.</Empty>
+  if (!isGoogleConfigured) return <Empty>Google isn't connected to this app yet.</Empty>
+  const songs = library.data
+
+  const choose = async () => {
+    setReading(true)
+    try {
+      const have = new Set([...docs, ...sounds].map((x) => x.file.id))
+      const files = (await pickFiles()).filter((f) => !have.has(f.id))
+      const usable = files.filter((f) => isDocument(f) || isSound(f))
+      if (usable.length < files.length) toast(`${count(files.length - usable.length, 'file')} skipped: not a document or a recording`)
+      const texts = new Map<string, string | null>()
+      const failed: { file: DriveFile; error: unknown }[] = []
+      const toRead = usable.filter(isDocument)
+      for (let i = 0; i < toRead.length; i += 5)
+        await Promise.all(toRead.slice(i, i + 5).map(async (file) => {
+          try {
+            texts.set(file.id, await readText(file))
+          } catch (error) {
+            failed.push({ file, error })
+          }
+        }))
+      if (failed.length) {
+        const reason = failed[0].error instanceof Error ? failed[0].error.message : 'unknown error'
+        toast.error(`Could not read ${failed.length === 1 ? failed[0].file.name : count(failed.length, 'file')}. ${reason}`, { duration: 12000 })
+      }
+      const bad = new Set(failed.map((f) => f.file.id))
+      const found = suggest([...docs.map((d) => d.file), ...sounds.map((s) => s.file), ...usable.filter((f) => !bad.has(f.id))], new Map([...docs.map((d) => [d.file.id, d.text] as const), ...texts]), songs)
+      // Keep what was already changed on this screen
+      setDocs(found.docs.map((d) => docs.find((x) => x.file.id === d.file.id) ?? d))
+      setSounds(found.sounds.map((s) => sounds.find((x) => x.file.id === s.file.id) ?? s))
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Something went wrong')
+    } finally {
+      setReading(false)
+    }
+  }
+
+  const known = knownSongs(docs, sounds, songs)
+  const plan = planImport(docs, sounds, songs, setlists.data)
+  const total = plan.create.length + plan.update.length + plan.setlists.length
+  const changeDoc = (id: string, changes: Partial<ImportDoc>) => setDocs(docs.map((d) => (d.file.id === id ? { ...d, ...changes } : d)))
+  const changeSound = (id: string, changes: Partial<ImportSound>) => setSounds(sounds.map((s) => (s.file.id === id ? { ...s, ...changes } : s)))
+  const exists = (title: string) => songs.some((s) => titleKey(s.title) === titleKey(title))
+  const songDocs = docs.filter((d) => d.use === 'song')
+
+  const noteFor = (d: ImportDoc) => {
+    if (d.use === 'setlist') return setlists.data.some((s) => s.title.trim().toLowerCase() === d.title.trim().toLowerCase()) ? 'You already have a setlist with this title. Change the title to add it.' : null
+    if (d.use === 'skip') return songDocs.some((x) => titleKey(x.title) === titleKey(d.title)) ? 'Another file has the same title.' : null
+    if (songDocs.find((x) => titleKey(x.title) === titleKey(d.title)) !== d) return 'Another file has the same title. Only the first one is used.'
+    return [exists(d.title) && 'Already in your songs: only empty details are filled in.', d.text === null && 'The text of this kind of file can\'t be copied, so only the link is added.'].filter(Boolean).join(' ') || null
+  }
+
+  return (
+    <>
+      <PageHeader title="Import from Google Drive" back={{ to: '/setlists/songs', label: 'Songs' }}>
+        <button className={total ? 'btn-plain' : 'btn-primary'} disabled={busy || reading} onClick={choose}><FolderInput size={18} aria-hidden /> {reading ? 'Working…' : docs.length + sounds.length ? 'Choose more files' : 'Choose files'}</button>
+      </PageHeader>
+      {!docs.length && !sounds.length && (
+        <Section title="How it works">
+          <ol className="list-decimal space-y-2 pl-5 text-sm text-bear-muted">
+            <li>Choose your song documents, recordings and setlists. You can select several at once.</li>
+            <li>Check what the app found. Nothing is saved until you click the button at the bottom.</li>
+          </ol>
+          <p className="mt-4 text-sm text-bear-muted">The app can only open the files you choose. No AI is used, and nothing changes in your Drive.</p>
+        </Section>
+      )}
+
+      {docs.map((d) => {
+        const change = (changes: Partial<ImportDoc>) => changeDoc(d.file.id, changes)
+        const note = noteFor(d)
+        return (
+          <section key={d.file.id} className="card mb-3" aria-label={d.file.name}>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="min-w-0 flex-1 basis-40 text-sm break-words text-bear-muted">{d.file.name}</p>
+              <Select label={`Use ${d.file.name} as`} hideLabel value={d.use} onChange={(v) => change({ use: v as ImportDoc['use'] })}>
+                <option value="song">Song</option>
+                {d.text !== null && <option value="setlist">Setlist</option>}
+                <option value="skip">Leave out</option>
+              </Select>
+            </div>
+            {note && <p className="mt-2 text-sm text-bear-amber">{note}</p>}
+            {d.use === 'song' && (
+              <>
+                <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  <Field label="Title" className="col-span-2" value={d.title} onChange={(title) => change({ title })} />
+                  <Field label="Artist" className="col-span-2" value={d.artist} onChange={(v) => change({ artist: v || null })} />
+                  <Field label="Key" value={d.musical_key} onChange={(v) => change({ musical_key: v || null })} />
+                  <NumberField label="Bpm" step="1" min="1" value={d.bpm} empty={null} onNumber={(v) => change({ bpm: v && Math.round(v) })} />
+                </div>
+                {d.text && <details className="mt-3 text-sm"><summary className="link cursor-pointer">Show the text</summary><pre className="mt-2 max-h-80 overflow-auto font-mono text-xs whitespace-pre">{d.text}</pre></details>}
+              </>
+            )}
+            {d.use === 'setlist' && (
+              <>
+                <Field label="Title" className="mt-3" value={d.title} onChange={(title) => change({ title })} />
+                <ul className="mt-3 divide-y divide-bear-border">
+                  {setlistLines(d, known).map((l, i) => (
+                    <li key={i} className="flex items-center gap-3 py-2 text-sm">
+                      <span className={`min-w-0 flex-1 break-words ${l.use === 'skip' ? 'text-bear-muted line-through' : ''}`}>{l.text}</span>
+                      <Select label={`Use "${l.text}" as`} hideLabel value={l.use} onChange={(v) => change({ lineUse: { ...d.lineUse, [i]: v as SetlistLine['use'] } })}>
+                        <option value="song">{l.key ? 'Song' : 'New song'}</option>
+                        <option value="text">Only text</option>
+                        <option value="skip">Leave out</option>
+                      </Select>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </section>
+        )
+      })}
+
+      {sounds.length > 0 && (
+        <Section title="Recordings">
+          <ul className="divide-y divide-bear-border">
+            {sounds.map((s) => {
+              const [kind, id] = s.target.split(':')
+              const same = s.target && kind !== 'new' && sounds.find((x) => x.target === s.target) !== s
+              return (
+                <li key={s.file.id} className="grid gap-2 py-3 first:pt-0 last:pb-0">
+                  <p className="text-sm break-words text-bear-muted">{s.file.name}</p>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Select label="Belongs to" value={s.target} onChange={(target) => changeSound(s.file.id, { target })}>
+                      <option value="">Leave out</option>
+                      <option value="new">A new song</option>
+                      {songDocs.map((d) => <option key={d.file.id} value={`doc:${d.file.id}`}>{d.title}</option>)}
+                      {songs.filter((x) => !songDocs.some((d) => titleKey(d.title) === titleKey(x.title))).map((x) => <option key={x.id} value={`song:${x.id}`}>{x.title}</option>)}
+                    </Select>
+                    {kind === 'new' && <Field label="Title" value={s.title} onChange={(title) => changeSound(s.file.id, { title })} />}
+                  </div>
+                  {same && <p className="text-sm text-bear-amber">Only the first recording of a song is used.</p>}
+                  {kind === 'song' && songs.find((x) => x.id === id)?.audio_url && <p className="text-sm text-bear-amber">This song already has a recording, which stays.</p>}
+                </li>
+              )
+            })}
+          </ul>
+        </Section>
+      )}
+
+      {docs.length + sounds.length > 0 && (
+        <div className="mt-5 flex flex-wrap items-center gap-3">
+          <button className="btn-primary" disabled={busy || reading || !total} onClick={async () => {
+            if (await run(() => save(plan), 'Imported')) navigate(plan.create.length + plan.update.length ? '/setlists/songs' : '/setlists')
+          }}>{busy ? 'Saving…' : 'Save'}</button>
+          <p className="text-sm text-bear-muted">
+            {[plan.create.length && count(plan.create.length, 'new song'), plan.update.length && `${count(plan.update.length, 'song')} completed`, plan.setlists.length && count(plan.setlists.length, 'setlist')].filter(Boolean).join(', ') || 'Nothing new to save'}
+          </p>
+        </div>
+      )}
+    </>
+  )
+}
