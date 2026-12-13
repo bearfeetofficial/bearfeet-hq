@@ -38,12 +38,22 @@ export async function fillTravel(gigId: string): Promise<string[]> {
     payouts.map(async (p) => {
       const m = members.find((x) => x.id === p.member_id)
       if (!m || !p.is_playing || p.carpool_with_member_id || p.km_manually_overridden) return p
-      if (m.home_lat == null || m.home_lng == null) {
-        problems.push(`${m.name} has no home address on the map yet.`)
+      if (!m.home_address) {
+        problems.push(`${m.name} has no home address yet.`)
         return p
       }
       try {
-        const { km } = await routing<{ km: number }>({ action: 'distance', from: { lat: m.home_lat, lng: m.home_lng }, to: venue })
+        let home: Point | null = m.home_lat != null && m.home_lng != null ? { lat: m.home_lat, lng: m.home_lng } : null
+        if (!home) {
+          // Saved while the map lookup wasn't available
+          home = await geocode(m.home_address)
+          if (!home) {
+            problems.push(`Could not find the home address of ${m.name} on the map.`)
+            return p
+          }
+          await db.update<Member>('members', m.id, { home_lat: home.lat, home_lng: home.lng })
+        }
+        const { km } = await routing<{ km: number }>({ action: 'distance', from: home, to: venue })
         return { ...p, round_trip_km: Math.round(km * 2 * 10) / 10 }
       } catch (e) {
         problems.push(`${m.name}: ${(e as Error).message}`)

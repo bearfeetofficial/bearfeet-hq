@@ -1,5 +1,6 @@
 -- What band members may see and change. Admins manage requests, email, bookers, gigs, payments and
--- rehearsals. Members answer for themselves, read what is planned, and share the songs and setlists.
+-- rehearsals, songs and setlists. Members answer for themselves, read what is planned, and keep their own
+-- notes and chords per song.
 -- Run once, after the earlier migrations.
 
 -- Requests come from emails and name people who may never book the band: admins only.
@@ -70,3 +71,28 @@ create policy "members read" on rehearsal_attendance for select to authenticated
 create policy "admin access" on rehearsal_attendance for all to authenticated using (is_band_admin()) with check (is_band_admin());
 create policy "answer for yourself" on rehearsal_attendance for insert to authenticated with check (is_me(member_id));
 create policy "change your answer" on rehearsal_attendance for update to authenticated using (is_me(member_id)) with check (is_me(member_id));
+
+-- Songs and setlists are the same for everyone, so only admins change them
+drop policy "band access" on songs;
+drop policy "band access" on setlists;
+drop policy "band access" on setlist_items;
+create policy "members read" on songs for select to authenticated using (is_band_member());
+create policy "admin access" on songs for all to authenticated using (is_band_admin()) with check (is_band_admin());
+create policy "members read" on setlists for select to authenticated using (is_band_member());
+create policy "admin access" on setlists for all to authenticated using (is_band_admin()) with check (is_band_admin());
+create policy "members read" on setlist_items for select to authenticated using (is_band_member());
+create policy "admin access" on setlist_items for all to authenticated using (is_band_admin()) with check (is_band_admin());
+
+-- Everyone's own notes and own version of the lyrics and chords, which nobody else in the app sees
+create table my_songs (
+  id uuid primary key default gen_random_uuid(),
+  song_id uuid not null references songs(id) on delete cascade,
+  member_id uuid not null references members(id) on delete cascade,
+  notes text,
+  lyrics text, -- null: the band's version
+  unique (member_id, song_id)
+);
+alter table my_songs enable row level security;
+revoke all on my_songs from anon;
+grant select, insert, update, delete on my_songs to authenticated;
+create policy "only your own" on my_songs for all to authenticated using (is_me(member_id)) with check (is_me(member_id));

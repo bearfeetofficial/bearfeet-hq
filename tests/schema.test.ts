@@ -213,9 +213,9 @@ describe('multi-step writes', () => {
   })
 
   it('replaces setlist songs in order', async () => {
-    const [{ id }] = await q(MEMBER, 'select id from setlists')
-    await q(MEMBER, 'select save_setlist_items($1, $2)', [id, JSON.stringify([{ song_title: 'B', bpm: 90 }, { song_title: 'A' }])])
-    expect(await q(MEMBER, 'select position, song_title, bpm from setlist_items order by position')).toEqual([
+    const [{ id }] = await q(ADMIN, 'select id from setlists')
+    await q(ADMIN, 'select save_setlist_items($1, $2)', [id, JSON.stringify([{ song_title: 'B', bpm: 90 }, { song_title: 'A' }])])
+    expect(await q(ADMIN, 'select position, song_title, bpm from setlist_items order by position')).toEqual([
       { position: 1, song_title: 'B', bpm: 90 }, { position: 2, song_title: 'A', bpm: null },
     ])
   })
@@ -311,12 +311,12 @@ it('keeps the song list for admins', async () => {
 })
 
 it('links setlists to songs, and keeps the title when a song is deleted', async () => {
-  const song = (await q(MEMBER, 'select id from songs'))[0].id
-  const list = (await q(MEMBER, 'select id from setlists'))[0].id
-  await q(MEMBER, 'select save_setlist_items($1, $2)', [list, JSON.stringify([{ song_id: song, song_title: 'Song', bpm: 90 }, { song_id: null, song_title: 'Break' }])])
-  expect(await q(MEMBER, 'select song_id, song_title, bpm from setlist_items order by position')).toEqual([{ song_id: song, song_title: 'Song', bpm: 90 }, { song_id: null, song_title: 'Break', bpm: null }])
-  await q(MEMBER, 'delete from songs')
-  expect(await q(MEMBER, 'select song_id, song_title from setlist_items order by position')).toEqual([{ song_id: null, song_title: 'Song' }, { song_id: null, song_title: 'Break' }])
+  const song = (await q(ADMIN, 'select id from songs'))[0].id
+  const list = (await q(ADMIN, 'select id from setlists'))[0].id
+  await q(ADMIN, 'select save_setlist_items($1, $2)', [list, JSON.stringify([{ song_id: song, song_title: 'Song', bpm: 90 }, { song_id: null, song_title: 'Break' }])])
+  expect(await q(ADMIN, 'select song_id, song_title, bpm from setlist_items order by position')).toEqual([{ song_id: song, song_title: 'Song', bpm: 90 }, { song_id: null, song_title: 'Break', bpm: null }])
+  await q(ADMIN, 'delete from songs')
+  expect(await q(ADMIN, 'select song_id, song_title from setlist_items order by position')).toEqual([{ song_id: null, song_title: 'Song' }, { song_id: null, song_title: 'Break' }])
 })
 
 describe('what members may do', () => {
@@ -385,5 +385,31 @@ describe('what members may do', () => {
     await expect(add('Ann')).rejects.toThrow(/row-level security/)
     expect(await add('Bob')).toEqual([{ status: 'absent' }])
     expect(await q(ADMIN, `update rehearsal_attendance set status = 'attending' returning status`)).toHaveLength(1)
+  })
+
+  it('read songs and setlists, but do not change them', async () => {
+    for (const t of ['songs', 'setlists', 'setlist_items']) {
+      expect(await q(MEMBER, `select * from ${t}`)).toHaveLength(1)
+      expect(await q(MEMBER, `delete from ${t} returning id`)).toEqual([])
+    }
+    expect(await q(MEMBER, `update songs set lyrics = 'X' returning id`)).toEqual([])
+    await expect(q(MEMBER, `insert into songs (title) values ('X')`)).rejects.toThrow(/row-level security/)
+    const [{ id }] = await q(MEMBER, 'select id from setlists')
+    await expect(q(MEMBER, 'select save_setlist_items($1, $2)', [id, '[{"song_title":"X"}]'])).rejects.toThrow(/row-level security/)
+    await q(MEMBER, 'select save_setlist_items($1, $2)', [id, '[]'])
+    expect(await q(MEMBER, 'select song_title from setlist_items')).toEqual([{ song_title: 'Song' }])
+  })
+
+  it('keep their own version of a song, which nobody else sees or changes', async () => {
+    const add = (user: string, name: string) => q(user, `insert into my_songs (song_id, member_id, lyrics) select s.id, m.id, 'Am' from songs s, members m where m.name = $1
+      on conflict (member_id, song_id) do update set lyrics = excluded.lyrics returning lyrics`, [name])
+    expect(await add(MEMBER, 'Bob')).toEqual([{ lyrics: 'Am' }])
+    expect(await add(MEMBER, 'Bob')).toHaveLength(1)
+    await expect(add(MEMBER, 'Ann')).rejects.toThrow(/row-level security/)
+    await expect(add(ADMIN, 'Bob')).rejects.toThrow(/row-level security/)
+    expect(await q(ADMIN, 'select * from my_songs')).toEqual([])
+    expect(await q(STRANGER, 'select * from my_songs')).toEqual([])
+    await expect(q(null, 'select * from my_songs')).rejects.toThrow(/permission denied/)
+    expect(await q(MEMBER, 'select lyrics from songs')).toEqual([{ lyrics: null }])
   })
 })

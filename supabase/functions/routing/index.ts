@@ -2,7 +2,7 @@
 // Secret needed: ORS_API_KEY. Deploy with: supabase functions deploy routing
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
-const ORS = 'https://api.openrouteservice.org'
+const ORS = 'https://api.heigit.org'
 const cors = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -33,7 +33,7 @@ Deno.serve(async (req) => {
 
     if (body.action === 'geocode' && typeof body.address === 'string') {
       const params = new URLSearchParams({ text: body.address, size: '1' })
-      const data = await ors(`/geocode/search?${params}`, key)
+      const data = await ors(`/pelias/v1/search?${params}`, key)
       const hit = data.features?.[0]?.geometry?.coordinates
       return json(hit ? { lat: hit[1], lng: hit[0] } : null)
     }
@@ -43,7 +43,7 @@ Deno.serve(async (req) => {
         start: `${body.from.lng},${body.from.lat}`,
         end: `${body.to.lng},${body.to.lat}`,
       })
-      const data = await ors(`/v2/directions/driving-car?${params}`, key)
+      const data = await ors(`/openrouteservice/v2/directions/driving-car?${params}`, key)
       const summary = data.features?.[0]?.properties?.summary
       if (!summary) return json({ error: 'No route found' }, 404)
       // ORS leaves distance out when start and end are the same place

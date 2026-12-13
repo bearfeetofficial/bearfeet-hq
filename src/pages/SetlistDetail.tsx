@@ -7,9 +7,10 @@ import { GripVertical, Plus, Printer, Trash2 } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { PrintSheet } from '../components/PrintSheet'
 import { Empty, Field, Loading, PageHeader, Section, TextArea } from '../components/ui'
+import { useMe } from '../lib/auth'
 import { useRows, useRun } from '../lib/hooks'
 import { db } from '../lib/supabase'
-import type { Setlist, SetlistItem, Song } from '../lib/types'
+import type { MySong, Setlist, SetlistItem, Song } from '../lib/types'
 import { duration } from '../utils/format'
 import { facts, numbers, withSongs, type Line } from '../utils/setlist'
 
@@ -24,16 +25,20 @@ export default function SetlistDetail() {
   const setlists = useRows<Setlist>('setlists', { id: id! })
   const items = useRows<SetlistItem>('setlist_items', { setlist_id: id! }, 'position')
   const songs = useRows<Song>('songs', {}, 'title')
+  const mySongs = useRows<MySong>('my_songs')
+  const me = useMe()
   const [editing, setEditing] = useState<boolean | null>(null)
-  if (setlists.isPending || items.isPending || songs.isPending) return <Loading />
+  if (mySongs.isPending || setlists.isPending || items.isPending || songs.isPending) return <Loading />
   const setlist = setlists.data?.[0]
   if (!setlist || !items.data || !songs.data) return <Empty>This setlist doesn't exist (anymore).</Empty>
-  return editing ?? !items.data.length
+  // Your own chords, also on paper
+  const asMine = songs.data.map((s) => ({ ...s, lyrics: mySongs.data?.find((m) => m.song_id === s.id)?.lyrics ?? s.lyrics }))
+  return me.is_admin && (editing ?? !items.data.length)
     ? <Editor key={id} setlist={setlist} items={items.data} songs={songs.data} onDone={() => setEditing(false)} />
-    : <View setlist={setlist} lines={withSongs(items.data, songs.data)} onEdit={() => setEditing(true)} />
+    : <View setlist={setlist} lines={withSongs(items.data, asMine)} onEdit={me.is_admin ? () => setEditing(true) : undefined} />
 }
 
-function View({ setlist, lines, onEdit }: { setlist: Setlist; lines: (Line & { song?: Song })[]; onEdit: () => void }) {
+function View({ setlist, lines, onEdit }: { setlist: Setlist; lines: (Line & { song?: Song })[]; onEdit?: () => void }) {
   const [withLyrics, setWithLyrics] = useState(false)
   const number = numbers(lines)
   const print = (lyrics: boolean) => {
@@ -47,7 +52,7 @@ function View({ setlist, lines, onEdit }: { setlist: Setlist; lines: (Line & { s
     <>
       <div className="print:hidden">
         <PageHeader title={setlist.title} back={{ to: '/setlists', label: 'Setlists' }}>
-          <button className="btn-plain" onClick={onEdit}>Edit</button>
+          {onEdit && <button className="btn-plain" onClick={onEdit}>Edit</button>}
           <button className="btn-primary" onClick={() => print(false)}><Printer size={18} aria-hidden /> Print or PDF</button>
         </PageHeader>
         {setlist.notes && <p className="mb-5 whitespace-pre-wrap text-bear-muted">{setlist.notes}</p>}

@@ -143,6 +143,15 @@ export interface Song {
   notes: string | null
 }
 
+/** Your own notes and version of the lyrics. Null lyrics: the band's version. */
+export interface MySong {
+  id: string
+  song_id: string
+  member_id: string
+  notes: string | null
+  lyrics: string | null
+}
+
 /** The song's own values win over the copies here, see utils/setlist. */
 export interface SetlistItem {
   id: string

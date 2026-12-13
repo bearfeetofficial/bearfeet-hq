@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { SetlistTabs } from '../components/SetlistTabs'
 import { Empty, Field, Loading, PageHeader, RowLink, Section, TextArea } from '../components/ui'
+import { useMe } from '../lib/auth'
 import { useRows, useRun } from '../lib/hooks'
 import { db } from '../lib/supabase'
 import type { Song } from '../lib/types'
@@ -10,6 +11,7 @@ import { facts, parseSongs } from '../utils/setlist'
 
 export default function Songs() {
   const songs = useRows<Song>('songs', {}, 'title')
+  const me = useMe()
   const { run, busy } = useRun()
   const [search, setSearch] = useState('')
   const [adding, setAdding] = useState(false)
@@ -31,7 +33,7 @@ export default function Songs() {
 
   return (
     <>
-      <PageHeader title="Songs"><button className="btn-primary" onClick={() => setAdding(true)}><Plus size={18} aria-hidden /> Add songs</button></PageHeader>
+      <PageHeader title="Songs">{me.is_admin && <button className="btn-primary" onClick={() => setAdding(true)}><Plus size={18} aria-hidden /> Add songs</button>}</PageHeader>
       <SetlistTabs />
       {adding && (
         <Section title="Add songs">

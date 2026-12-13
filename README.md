@@ -37,7 +37,7 @@ Add the other members in the app under Settings. They log in with that same emai
 
 ### 2. Driving distances
 
-Create a free key at openrouteservice.org, then:
+Create a free key at account.heigit.org (openrouteservice), then:
 
 ```bash
 npx supabase login
@@ -102,7 +102,8 @@ database rules decide who sees what. Never put the Supabase `service_role` key o
 - Songs live in one library (Setlists > Songs). Setlists show the library's current key and tempo. Recordings stay in Google
   Drive: whoever listens needs access to the file there.
 - Only admins see requests, emails, bookers and settings, and only they change gigs, payouts and rehearsals. The database
-  enforces this, not just the screens. Members answer for themselves, read gigs and rehearsals, and edit songs and setlists.
+  enforces this, not just the screens. Members answer for themselves, read everything that is planned,
+  and can keep their own notes and their own copy of the lyrics and chords per song, which only they see.
 - Members see the contact and logistics of a gig from its confirmation until a week after the date.
 - Substitutes only answer through their own link. They can't log in or see band data.
 - An availability link works for whoever has it, so it only ever shows that one request.

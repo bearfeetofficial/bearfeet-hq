@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { SetlistTabs } from '../components/SetlistTabs'
 import { Empty, Field, Loading, PageHeader, RowLink } from '../components/ui'
+import { useMe } from '../lib/auth'
 import { useRows, useRun } from '../lib/hooks'
 import { db } from '../lib/supabase'
 import type { Setlist, SetlistItem, Song } from '../lib/types'
@@ -9,6 +10,7 @@ import { duration } from '../utils/format'
 import { withSongs } from '../utils/setlist'
 
 export default function Setlists() {
+  const me = useMe()
   const setlists = useRows<Setlist>('setlists', {}, 'title')
   const library = useRows<Song>('songs', {}, 'title').data ?? []
   const items = withSongs(useRows<SetlistItem>('setlist_items', {}, 'position').data ?? [], library)
@@ -20,13 +22,13 @@ export default function Setlists() {
     <>
       <PageHeader title="Setlists" />
       <SetlistTabs />
-      <form className="mb-6 flex items-end gap-2" onSubmit={(e) => {
+      {me.is_admin && <form className="mb-6 flex items-end gap-2" onSubmit={(e) => {
         e.preventDefault()
         run(async () => navigate(`/setlists/${(await db.insert<Setlist>('setlists', { title })).id}`))
       }}>
         <Field label="New setlist" required placeholder="Summer festivals" className="flex-1" value={title} onChange={setTitle} />
         <button className="btn-primary" disabled={busy}>Create</button>
-      </form>
+      </form>}
       {setlists.data?.length ? (
         <div className="grid gap-2">
           {setlists.data.map((s) => {

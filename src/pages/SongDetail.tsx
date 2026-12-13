@@ -1,21 +1,25 @@
 import { useState } from 'react'
 import { ArrowLeft, ArrowRight, ExternalLink } from 'lucide-react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { MySongSections } from '../components/MySong'
 import { Badge, Empty, Field, Loading, NumberField, PageHeader, Section, TextArea } from '../components/ui'
+import { useMe } from '../lib/auth'
 import { useRows, useRun } from '../lib/hooks'
 import { db } from '../lib/supabase'
-import type { Setlist, SetlistItem, Song } from '../lib/types'
+import type { MySong, Setlist, SetlistItem, Song } from '../lib/types'
 import { duration, parseDuration } from '../utils/format'
 import { googlePreview, webLink } from '../utils/setlist'
 
 export default function SongDetail() {
   const { id } = useParams()
   const from = useSearchParams()[0].get('from') // the setlist this song was opened from
+  const me = useMe()
   const songs = useRows<Song>('songs', { id: id! })
+  const mySongs = useRows<MySong>('my_songs', { song_id: id! })
   const setlists = useRows<Setlist>('setlists', {}, 'title')
   const items = useRows<SetlistItem>('setlist_items', {}, 'position')
   const [editing, setEditing] = useState(false)
-  if (songs.isPending || setlists.isPending || items.isPending) return <Loading />
+  if (songs.isPending || setlists.isPending || items.isPending || mySongs.isPending) return <Loading />
   const song = songs.data?.[0]
   if (!song) return <Empty>This song doesn't exist (anymore).</Empty>
 
@@ -36,7 +40,7 @@ export default function SongDetail() {
   return (
     <>
       <PageHeader title={song.title} back={setlist ? { to: `/setlists/${setlist.id}`, label: setlist.title } : { to: '/setlists/songs', label: 'Songs' }}>
-        {!editing && <button className="btn-plain" onClick={() => setEditing(true)}>Edit</button>}
+        {me.is_admin && !editing && <button className="btn-plain" onClick={() => setEditing(true)}>Edit</button>}
       </PageHeader>
       {editing ? <SongForm song={song} onDone={() => setEditing(false)} /> : (
         <>
@@ -53,8 +57,8 @@ export default function SongDetail() {
           )}
           {song.structure && <Section title="Structure"><p className="whitespace-pre-wrap">{song.structure}</p></Section>}
           {song.notes && <Section title="Notes"><p className="whitespace-pre-wrap">{song.notes}</p></Section>}
-          {song.lyrics && <Section title="Lyrics and chords"><pre className="overflow-x-auto font-mono text-sm leading-relaxed">{song.lyrics}</pre></Section>}
-          {!song.lyrics && !song.structure && !song.notes && !links.length && <div className="mb-5"><Empty>Nothing here yet. Click Edit to add the key, lyrics, chords or a recording.</Empty></div>}
+          {!song.lyrics && !song.structure && !song.notes && !links.length && <div className="mb-5"><Empty>Nothing here yet.{me.is_admin && ' Click Edit to add the key, lyrics, chords or a recording.'}</Empty></div>}
+          <MySongSections key={song.id} song={song} mine={mySongs.data?.[0]} />
           {setlist && <nav className="mb-5 flex justify-between gap-4" aria-label="Songs in this setlist">{neighbour(order[here - 1], false)}{neighbour(order[here + 1], true)}</nav>}
           {used.length > 0 && (
             <p className="text-sm text-bear-muted">In setlists: {used.map((s, i) => <span key={s.id}>{i > 0 && ', '}<Link className="link" to={`/setlists/${s.id}`}>{s.title}</Link></span>)}</p>
@@ -124,7 +128,7 @@ function SongForm({ song, onDone }: { song: Song; onDone: () => void }) {
         <button className="btn-primary" disabled={busy}>Save</button>
         <button type="button" className="btn-plain" onClick={onDone}>Cancel</button>
         <button type="button" className="btn-danger ml-auto" disabled={busy} onClick={async () => {
-          if (window.confirm(`Delete "${song.title}"? Setlists keep the title, but the lyrics, links and notes are gone.`) && (await run(() => db.remove('songs', song.id), 'Song deleted'))) navigate('/setlists/songs')
+          if (window.confirm(`Delete "${song.title}"? Setlists keep the title, but the lyrics, links and notes are gone, and so are everyone's own notes and copies.`) && (await run(() => db.remove('songs', song.id), 'Song deleted'))) navigate('/setlists/songs')
         }}>Delete song</button>
       </div>
     </form>
