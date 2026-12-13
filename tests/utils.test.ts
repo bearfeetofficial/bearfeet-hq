@@ -3,7 +3,7 @@ import { calculateGigPayouts, type PlayerPayoutInput } from '../src/utils/payout
 import { parseInquiry } from '../src/utils/inquiryParser'
 import { detectLanguage } from '../src/utils/language'
 import { judgeLineup } from '../src/utils/lineup'
-import { replyText } from '../src/utils/messageTemplates'
+import { replyText, weddingText } from '../src/utils/messageTemplates'
 import { bookerHistory, notPlayedYet, worthContacting } from '../src/utils/bookers'
 import { cleanContacts, contactsFromTable, inParts } from '../src/utils/contacts'
 import { cleanExtraction } from '../src/utils/extraction'
@@ -87,6 +87,12 @@ describe('replies', () => {
     expect(text).toMatch(/^Dag,\n/)
     expect(text).toContain('zaterdag 12 juni 2027 in De Zaal (20:00)')
     expect(text).toContain('budget')
+  })
+
+  it("fills in the band's own wedding email", () => {
+    const inquiry = { sender_name: 'Lotte Claes', proposed_date: '2027-06-12' } as Inquiry
+    expect(weddingText('Dag {name},\nOp {date} kost het €$& {name}', inquiry, 'nl')).toBe('Dag Lotte,\nOp zaterdag 12 juni 2027 kost het €$& Lotte')
+    expect(weddingText('Dag {name},', { ...inquiry, sender_name: 'r@x.be' }, 'nl')).toBe('Dag,')
   })
 })
 

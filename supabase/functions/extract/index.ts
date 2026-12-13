@@ -21,6 +21,11 @@ const REQUEST = `You read messages sent to a band and pull out the details of gi
 
 is_gig_request is true only when someone asks, for a specific or possible event, whether the band can play. Newsletters, invoices, advertising, offers from suppliers or agencies selling something, social media notifications and personal mail are not gig requests. A contact form notification about a booking is one.
 
+gig_type:
+- "wedding" when a couple, or someone for them, asks for music at their wedding ceremony, or at their wedding without saying for which part. Also when the ceremony is only one of the parts they ask for.
+- "event" for everything else, including a wedding where they only want a band for the reception, dinner or evening party.
+- "unknown" when it isn't a gig request or the message doesn't say what the occasion is.
+
 ${FIELDS}
 
 ${OUTSIDER}`
@@ -70,7 +75,7 @@ const object = (properties: Record<string, unknown>) => ({ type: 'object', prope
 const contact = object(Object.fromEntries(['name', 'email', 'phone', 'organization', 'website', 'address', 'notes'].map((k) => [k, text()])))
 
 const KINDS = {
-  request: { system: REQUEST, schema: object({ is_gig_request: { type: 'boolean' }, ...details }) },
+  request: { system: REQUEST, schema: object({ is_gig_request: { type: 'boolean' }, gig_type: { type: 'string', enum: ['wedding', 'event', 'unknown'] }, ...details }) },
   past_gig: { system: PAST_GIG, schema: object({ outcome: { type: 'string', enum: ['agreed', 'not_agreed', 'not_a_gig'] }, ...details }) },
   contacts: { system: CONTACTS, schema: object({ contacts: { type: 'array', items: contact } }) },
 }

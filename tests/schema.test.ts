@@ -217,3 +217,33 @@ describe('multi-step writes', () => {
     ])
   })
 })
+
+describe('wedding ceremonies', () => {
+  const asked = async (id: string) => (await db.query('select m.name from inquiry_rsvps r join members m on m.id = r.member_id where inquiry_id = $1 order by m.name', [id])).rows.map((r: { name: string }) => r.name)
+  const add = async (type: string | null) =>
+    (await q(ADMIN, `insert into gig_inquiries (sender_name, sender_email, proposed_date, gig_type) values ('Lot', 'lot@test.dev', '2027-08-01', $1) returning id`, [type]))[0].id
+
+  it('asks everyone until someone is marked, and then only them', async () => {
+    expect(await asked(await add('wedding'))).toEqual(['Ann', 'Bob'])
+    await q(ADMIN, `update members set plays_weddings = true where name = 'Ann'`)
+    expect(await asked(await add('wedding'))).toEqual(['Ann'])
+    expect(await asked(await add('event'))).toEqual(['Ann', 'Bob'])
+    expect(await asked(await add(null))).toEqual(['Ann', 'Bob'])
+  })
+
+  it('follows a change of type, but keeps who already answered', async () => {
+    await q(ADMIN, `update members set plays_weddings = true where name = 'Ann'`)
+    const id = await add(null)
+    await q(ADMIN, `update gig_inquiries set gig_type = 'wedding' where id = $1`, [id])
+    expect(await asked(id)).toEqual(['Ann'])
+    await q(MEMBER, `update gig_inquiries set gig_type = 'event' where id = $1`, [id])
+    expect(await asked(id)).toEqual(['Ann', 'Bob'])
+    await db.query(`update inquiry_rsvps set response = 'available' where inquiry_id = $1 and member_id = (select id from members where name = 'Bob')`, [id])
+    await q(ADMIN, `update gig_inquiries set gig_type = 'wedding' where id = $1`, [id])
+    expect(await asked(id)).toEqual(['Ann', 'Bob'])
+  })
+
+  it('lets only admins choose who plays weddings', async () => {
+    await expect(q(MEMBER, `update members set plays_weddings = true where name = 'Bob'`)).rejects.toThrow('Only an admin')
+  })
+})

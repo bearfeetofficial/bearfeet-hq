@@ -8,6 +8,7 @@ export interface BandSettings {
   gmail_query: string
   min_players: number
   reply_notes: string | null
+  wedding_reply: string | null
 }
 
 export interface Member {
@@ -20,6 +21,7 @@ export interface Member {
   is_active: boolean
   is_essential: boolean
   is_substitute: boolean
+  plays_weddings: boolean
   google_calendar_id: string | null
   home_address: string | null
   home_lat: number | null
@@ -29,8 +31,13 @@ export interface Member {
 
 export type InquiryStatus = 'new' | 'polling' | 'ready_to_reply' | 'accepted' | 'declined' | 'archived'
 
+/** A wedding ceremony, or any other gig. Null: not sorted yet. */
+export type GigType = 'wedding' | 'event'
+
 export interface Inquiry {
   id: string
+  gig_type: GigType | null
+  gmail_account: string | null
   gmail_thread_id: string | null
   gmail_message_id: string | null
   sender_name: string

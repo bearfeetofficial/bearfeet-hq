@@ -1,3 +1,4 @@
+import type { GigType } from '../lib/types'
 import { format, parseISO } from 'date-fns'
 
 export const longDate = (iso: string) => format(parseISO(iso), 'EEEE d MMMM yyyy')
@@ -18,3 +19,5 @@ export function parseDuration(text: string): number | null {
   const m = text.trim().match(/^(\d+)(?::([0-5]?\d))?$/)
   return m ? Number(m[1]) * 60 + Number(m[2] ?? 0) : null
 }
+
+export const GIG_TYPES: Record<GigType, string> = { wedding: 'Wedding ceremony', event: 'Event' }

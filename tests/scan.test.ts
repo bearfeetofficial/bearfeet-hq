@@ -19,13 +19,14 @@ beforeEach(() => {
   vi.resetAllMocks()
   fake.list.mockResolvedValue([{ gmail_thread_id: 'done' }])
   fake.googleFetch.mockImplementation(async (url: string) => {
+    if (url.endsWith('/profile')) return { emailAddress: 'band@x.be' }
     const thread = url.match(/threads\/([^?]+)/)?.[1]
     if (thread) return { messages: [message(thread, 'my own mail', ['SENT']), message(thread, `${thread} on 5 June 2027 for €500`)] }
     const start = Number(new URL(url).searchParams.get('pageToken') ?? 0)
     return { messages: inbox.slice(start, start + 10).map((threadId) => ({ threadId })), ...(start + 10 < inbox.length && { nextPageToken: String(start + 10) }) }
   })
   fake.callFunction.mockImplementation(async (_: string, m: { subject: string }) => ({
-    is_gig_request: m.subject.startsWith('gig'), organizer_email: 'sofie@x.be', fee: null, date: '2027-06-05',
+    is_gig_request: m.subject.startsWith('gig'), gig_type: 'wedding', organizer_email: 'sofie@x.be', fee: null, date: '2027-06-05',
   }))
 })
 
@@ -34,7 +35,7 @@ it('keeps gig requests, remembers the rest, and skips what was seen before', asy
   const r = await scanInbox('q', ['added'])
   expect(r.requests.map((c) => c.gmail_thread_id)).toEqual(['gig1', 'gig2'])
   // The address from the form wins over noreply, and "no price" wins over a rough guess
-  expect(r.requests[0]).toMatchObject({ sender_email: 'sofie@x.be', proposed_date: '2027-06-05', offered_fee: null, raw_snippet: 'gig1 on 5 June 2027 for €500' })
+  expect(r.requests[0]).toMatchObject({ gig_type: 'wedding', gmail_account: 'band@x.be', sender_email: 'sofie@x.be', proposed_date: '2027-06-05', offered_fee: null, raw_snippet: 'gig1 on 5 June 2027 for €500' })
   expect(r).toMatchObject({ other: 1, more: false, aiError: null })
   expect(fake.upsert).toHaveBeenCalledWith('scanned_emails', [{ gmail_thread_id: 'news1', scan: 'inbox' }], 'gmail_thread_id,scan')
 })
@@ -63,6 +64,7 @@ it('finds past gigs in whole conversations and turns them into a gig and a booke
   inbox = ['gig', 'declined', 'news']
   fake.googleFetch.mockImplementation(async (url: string) => {
     const thread = url.match(/threads\/([^?]+)/)?.[1]
+    if (url.endsWith('/profile')) return { emailAddress: 'band@x.be' }
     if (!thread) return { messages: inbox.map((threadId) => ({ threadId })) }
     return { messages: [message(thread, 'Komen jullie spelen?'), message(thread, 'Graag!\n> Komen jullie spelen?', ['SENT']), message(thread, 'concept', ['DRAFT'])] }
   })

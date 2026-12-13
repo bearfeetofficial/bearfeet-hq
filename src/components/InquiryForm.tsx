@@ -4,18 +4,18 @@ import toast from 'react-hot-toast'
 import { useMe } from '../lib/auth'
 import { readMessage } from '../lib/extract'
 import type { Inquiry } from '../lib/types'
-import { today } from '../utils/format'
+import { GIG_TYPES, today } from '../utils/format'
 import { Field, NumberField, Select, TextArea } from './ui'
 
 export type InquiryDraft = Pick<
   Inquiry,
   | 'sender_name' | 'sender_email' | 'sender_phone' | 'organization' | 'subject' | 'start_time' | 'end_time' | 'venue_name'
-  | 'venue_address' | 'offered_fee' | 'event_type' | 'audience_size' | 'gig_size' | 'bring_pa' | 'notes' | 'raw_snippet'
+  | 'venue_address' | 'offered_fee' | 'gig_type' | 'event_type' | 'audience_size' | 'gig_size' | 'bring_pa' | 'notes' | 'raw_snippet'
 > & { proposed_date: string | null }
 
 const EMPTY: InquiryDraft = {
   sender_name: '', sender_email: '', sender_phone: null, organization: null, subject: null, proposed_date: null,
-  start_time: null, end_time: null, venue_name: null, venue_address: null, offered_fee: null, event_type: null,
+  start_time: null, end_time: null, venue_name: null, venue_address: null, offered_fee: null, gig_type: null, event_type: null,
   audience_size: null, gig_size: null, bring_pa: null, notes: null, raw_snippet: null,
 }
 
@@ -76,6 +76,10 @@ export function InquiryForm({ initial = EMPTY, submitLabel, busy, onSubmit, onCa
       <Field label="Ends" type="time" value={d.end_time} onChange={set('end_time')} />
       <Field label="Venue" value={d.venue_name} onChange={set('venue_name')} />
       <Field label="Venue address" value={d.venue_address} onChange={set('venue_address')} />
+      <Select label="Type of gig" value={d.gig_type ?? ''} onChange={set('gig_type')}>
+        <option value="">Not sorted yet</option>
+        {Object.entries(GIG_TYPES).map(([type, label]) => <option key={type} value={type}>{label}</option>)}
+      </Select>
       <Field label="Kind of event" placeholder="Wedding, festival, café…" value={d.event_type} onChange={set('event_type')} />
       <NumberField label="Audience (people)" step="1" value={d.audience_size} empty={null} onNumber={(v) => setD({ ...d, audience_size: v })} />
       <Select label="Size of the gig" value={d.gig_size ?? ''} onChange={set('gig_size')}>

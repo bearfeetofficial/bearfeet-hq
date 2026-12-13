@@ -5,7 +5,7 @@ export type Extracted = Partial<
   Pick<
     Inquiry,
     | 'sender_name' | 'sender_email' | 'sender_phone' | 'organization' | 'proposed_date' | 'start_time' | 'end_time'
-    | 'venue_name' | 'venue_address' | 'offered_fee' | 'event_type' | 'audience_size' | 'gig_size' | 'bring_pa' | 'notes'
+    | 'venue_name' | 'venue_address' | 'offered_fee' | 'gig_type' | 'event_type' | 'audience_size' | 'gig_size' | 'bring_pa' | 'notes'
   >
 >
 
@@ -35,6 +35,7 @@ export function cleanExtraction(raw: Record<string, unknown>): { isRequest: bool
     venue_name: text(raw.venue_name),
     venue_address: text(raw.venue_address),
     offered_fee: amount(raw.fee),
+    gig_type: matching(raw.gig_type, /^(wedding|event)$/) as Inquiry['gig_type'] | undefined,
     event_type: text(raw.event_type),
     audience_size: size && Math.round(size),
     gig_size: matching(raw.gig_size, /^(small|medium|large)$/) as Inquiry['gig_size'] | undefined,

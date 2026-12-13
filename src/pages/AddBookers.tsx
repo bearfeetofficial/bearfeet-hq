@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { FileUp, MailSearch } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useNavigate } from 'react-router-dom'
+import { GmailLink } from '../components/inquiry'
 import { Badge, Empty, Loading, PageHeader, Section, Select, TextArea } from '../components/ui'
 import { useMe } from '../lib/auth'
 import { readContacts } from '../lib/extract'
@@ -186,6 +187,7 @@ function PastGigs() {
                   <summary className="text-bear-muted">Read the emails</summary>
                   <p className="mt-2 max-h-72 overflow-y-auto break-words whitespace-pre-wrap">{p.text}</p>
                 </details>
+                <div className="mb-3 ml-8"><GmailLink threadId={p.thread_id} account={p.account} /></div>
               </li>
             ))}
           </ul>

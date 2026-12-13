@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildReply, messageText, parseSender } from '../src/lib/gmailApi'
+import { buildReply, gmailLink, messageText, parseSender } from '../src/lib/gmailApi'
 import { gigWindow } from '../src/lib/calendarApi'
 
 describe('gmail', () => {
@@ -11,6 +11,11 @@ describe('gmail', () => {
     const subject = head.match(/=\?UTF-8\?B\?(.+?)\?=/)![1]
     expect(Buffer.from(subject, 'base64').toString()).toBe('Re: Café optreden')
     expect(Buffer.from(body, 'base64').toString()).toBe('Hé\r\nhallo')
+  })
+
+  it('links to the conversation in the right mailbox', () => {
+    expect(gmailLink('18c2', 'band+x@gmail.com')).toBe('https://mail.google.com/mail/?authuser=band%2Bx%40gmail.com#all/18c2')
+    expect(gmailLink('18c2', null)).toBe('https://mail.google.com/mail/u/0/#all/18c2')
   })
 
   it('reads nested plain text and sender names', () => {

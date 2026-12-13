@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { MailSearch, Plus } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useNavigate } from 'react-router-dom'
-import { InquiryBadge } from '../components/inquiry'
+import { GigTypeBadge, GmailLink, InquiryBadge } from '../components/inquiry'
 import { InquiryForm, type InquiryDraft } from '../components/InquiryForm'
 import { Empty, Loading, PageHeader, RowLink, Section } from '../components/ui'
 import { useMe } from '../lib/auth'
@@ -50,7 +50,7 @@ export default function Inquiries() {
     run(async () => {
       const inquiry = await db.insert<Inquiry>('gig_inquiries', {
         ...draft,
-        ...(email && { gmail_thread_id: email.gmail_thread_id, gmail_message_id: email.gmail_message_id }),
+        ...(email && { gmail_thread_id: email.gmail_thread_id, gmail_message_id: email.gmail_message_id, gmail_account: email.gmail_account }),
       })
       if (!email) return navigate(`/inquiries/${inquiry.id}`)
       setFound((f) => f.filter((c) => c !== email))
@@ -69,7 +69,7 @@ export default function Inquiries() {
       {items.map((i) => (
         <RowLink key={i.id} to={`/inquiries/${i.id}`} title={i.venue_name ?? i.subject ?? i.sender_name}
           subtitle={[shortDate(i.proposed_date), timeRange(i.start_time, i.end_time), i.offered_fee != null && euro(i.offered_fee)].filter(Boolean).join(' · ')}>
-          <InquiryBadge status={i.status} />
+          <div className="flex flex-wrap justify-end gap-2"><GigTypeBadge type={i.gig_type} /><InquiryBadge status={i.status} /></div>
         </RowLink>
       ))}
     </div>
@@ -90,7 +90,7 @@ export default function Inquiries() {
         </Section>
       )}
       {found.map((c) => (
-        <Section key={c.gmail_message_id} title="From your inbox: check the details">
+        <Section key={c.gmail_message_id} title="From your inbox: check the details" action={<GmailLink threadId={c.gmail_thread_id!} account={c.gmail_account} />}>
           <details className="mb-4 text-sm">
             <summary className="text-bear-muted">Read the email</summary>
             <p className="mt-2 max-h-72 overflow-y-auto whitespace-pre-wrap">{c.raw_snippet}</p>

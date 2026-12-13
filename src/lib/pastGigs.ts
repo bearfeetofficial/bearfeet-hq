@@ -12,6 +12,7 @@ export const pastQuery = (years: number) => `from:me ${WORDS}${years ? ` newer_t
 
 export interface PastGig {
   thread_id: string
+  account: string
   text: string
   subject: string
   name: string
@@ -42,7 +43,7 @@ export async function scanPastGigs(years: number, skip: string[]): Promise<PastS
         if (outcome === 'not_a_gig') unrelated.push(c.thread_id)
         else
           found.set(c.thread_id, {
-            thread_id: c.thread_id, text: c.text, subject: c.subject, agreed: outcome === 'agreed', fields,
+            thread_id: c.thread_id, account: c.account, text: c.text, subject: c.subject, agreed: outcome === 'agreed', fields,
             name: fields.sender_name ?? c.sender.name, email: fields.sender_email ?? c.sender.email,
           })
       } catch (e) {

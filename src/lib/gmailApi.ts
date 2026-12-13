@@ -47,15 +47,23 @@ const isOwn = (m: GmailMessage) => Boolean(m.labelIds?.includes('SENT'))
 const senderOf = (m: GmailMessage) => parseSender(header(m.payload, 'Reply-To') || header(m.payload, 'From'))
 const sentOn = (m: GmailMessage) => new Date(Number(m.internalDate)).toISOString().slice(0, 10)
 
+/** Opens a conversation in Gmail, in the right mailbox when you are signed in to several. */
+export const gmailLink = (threadId: string, account: string | null) =>
+  `https://mail.google.com/mail/${account ? `?authuser=${encodeURIComponent(account)}` : 'u/0/'}#all/${threadId}`
+
+const mailbox = async () => (await googleFetch<{ emailAddress: string }>(`${API}/profile`)).emailAddress
+
 /** New emails, with whatever simple rules could read. */
 export async function findInquiries(query: string, seenThreads: Set<string>): Promise<{ candidates: InquiryCandidate[]; more: boolean }> {
+  const account = await mailbox()
   const { threads, more } = await nextThreads(query, seenThreads)
   // The request is the first message that isn't your own
-  return { candidates: threads.flatMap((messages) => messages.find((m) => !isOwn(m)) ?? []).map(toCandidate), more }
+  return { candidates: threads.flatMap((messages) => messages.find((m) => !isOwn(m)) ?? []).map((m) => toCandidate(m, account)), more }
 }
 
 export interface Conversation {
   thread_id: string
+  account: string
   subject: string
   sender: { name: string; email: string }
   sent_on: string
@@ -64,6 +72,7 @@ export interface Conversation {
 
 /** Whole conversations with someone else, for finding out what came of them. */
 export async function findConversations(query: string, seenThreads: Set<string>): Promise<{ conversations: Conversation[]; skipped: string[]; more: boolean }> {
+  const account = await mailbox()
   const { threads, more } = await nextThreads(query, seenThreads)
   const conversations: Conversation[] = []
   const skipped: string[] = []
@@ -74,7 +83,7 @@ export async function findConversations(query: string, seenThreads: Set<string>)
     const sender = other ? senderOf(other) : parseSender(header(messages[0].payload, 'To').split(/,(?=[^"]*(?:"[^"]*"[^"]*)*$)/)[0])
     const text = conversationText(messages)
     if (!text || !sender.email.includes('@')) skipped.push(messages[0].threadId)
-    else conversations.push({ thread_id: messages[0].threadId, subject: header(messages[0].payload, 'Subject'), sender, sent_on: sentOn(messages[0]), text })
+    else conversations.push({ thread_id: messages[0].threadId, account, subject: header(messages[0].payload, 'Subject'), sender, sent_on: sentOn(messages[0]), text })
   }
   return { conversations, skipped, more }
 }
@@ -94,7 +103,7 @@ function conversationText(messages: GmailMessage[]): string {
   return all.length <= 11000 ? all : `${all.slice(0, 5000)}\n\n[...]\n\n${all.slice(-5900)}`
 }
 
-function toCandidate(message: GmailMessage): InquiryCandidate {
+function toCandidate(message: GmailMessage, account: string): InquiryCandidate {
   const subject = header(message.payload, 'Subject')
   const body = messageText(message.payload)
   const from = senderOf(message)
@@ -103,6 +112,8 @@ function toCandidate(message: GmailMessage): InquiryCandidate {
   return {
     gmail_thread_id: message.threadId,
     gmail_message_id: message.id,
+    gmail_account: account,
+    gig_type: null,
     sent_on: sentOn(message),
     sender_name: from.name,
     sender_email: from.email,

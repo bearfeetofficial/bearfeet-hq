@@ -32,6 +32,7 @@ export default function Settings() {
                     {m.is_admin && <Badge tone="amber">Admin</Badge>}
                     {m.is_essential && <Badge tone="red">Essential</Badge>}
                     {m.is_substitute && <Badge tone="blue">Substitute</Badge>}
+                    {m.plays_weddings && <Badge tone="grey">Weddings</Badge>}
                     {!m.is_active && <Badge tone="grey">Inactive</Badge>}
                   </p>
                   <p className="truncate text-sm text-bear-muted">{[m.role, m.email].filter(Boolean).join(' · ')}</p>
@@ -53,14 +54,14 @@ export default function Settings() {
 function MemberForm({ member, onDone }: { member?: Member; onDone: () => void }) {
   const me = useMe()
   const { run, busy } = useRun()
-  const [m, setM] = useState<Partial<Member>>(member ?? { name: '', email: '', is_admin: false, is_active: true, is_essential: false, is_substitute: false })
+  const [m, setM] = useState<Partial<Member>>(member ?? { name: '', email: '', is_admin: false, is_active: true, is_essential: false, is_substitute: false, plays_weddings: false })
   const set = (key: keyof Member) => (value: string) => setM({ ...m, [key]: value || null })
 
   const save = () =>
     run(async () => {
       const changes: Partial<Member> = {
         name: m.name, role: m.role, home_address: m.home_address, google_calendar_id: m.google_calendar_id, iban: m.iban,
-        ...(me.is_admin && { email: m.email?.trim().toLowerCase(), is_admin: m.is_admin, is_active: m.is_active, is_essential: m.is_essential, is_substitute: m.is_substitute }),
+        ...(me.is_admin && { email: m.email?.trim().toLowerCase(), is_admin: m.is_admin, is_active: m.is_active, is_essential: m.is_essential, is_substitute: m.is_substitute, plays_weddings: m.plays_weddings }),
       }
       if (m.home_address !== member?.home_address || (m.home_address && m.home_lat == null)) {
         let spot = null
@@ -98,8 +99,9 @@ function MemberForm({ member, onDone }: { member?: Member; onDone: () => void })
       {me.is_admin && (
         <div className="grid gap-3 text-sm sm:col-span-2">
           <label className="flex items-center gap-2"><input type="checkbox" className="size-5 accent-bear-amber" checked={m.is_essential} onChange={(e) => setM({ ...m, is_essential: e.target.checked, is_substitute: false })} /> Essential: no gig without this person</label>
+          <label className="flex items-center gap-2"><input type="checkbox" className="size-5 accent-bear-amber" checked={m.plays_weddings} disabled={m.is_substitute} onChange={(e) => setM({ ...m, plays_weddings: e.target.checked })} /> Plays wedding ceremonies: only the people with this tick are asked for those</label>
           {member?.id !== me.id && (
-            <label className="flex items-center gap-2"><input type="checkbox" className="size-5 accent-bear-amber" checked={m.is_substitute} onChange={(e) => setM({ ...m, is_substitute: e.target.checked, is_essential: false, ...(e.target.checked && { is_admin: false }) })} /> Substitute: only asked when needed, can't log in</label>
+            <label className="flex items-center gap-2"><input type="checkbox" className="size-5 accent-bear-amber" checked={m.is_substitute} onChange={(e) => setM({ ...m, is_substitute: e.target.checked, is_essential: false, plays_weddings: false, ...(e.target.checked && { is_admin: false }) })} /> Substitute: only asked when needed, can't log in</label>
           )}
         </div>
       )}
@@ -118,8 +120,8 @@ function BandForm({ settings }: { settings: BandSettings }) {
     <Section title="Band defaults">
       <form className="grid gap-4 sm:grid-cols-3" onSubmit={(e) => {
         e.preventDefault()
-        const { band_name, default_km_rate, default_band_cut_pct, gmail_query, min_players, reply_notes } = s
-        run(() => db.update<BandSettings>('band_settings', 1, { band_name, default_km_rate, default_band_cut_pct, gmail_query, min_players, reply_notes }), 'Saved')
+        const { band_name, default_km_rate, default_band_cut_pct, gmail_query, min_players, reply_notes, wedding_reply } = s
+        run(() => db.update<BandSettings>('band_settings', 1, { band_name, default_km_rate, default_band_cut_pct, gmail_query, min_players, reply_notes, wedding_reply }), 'Saved')
       }}>
         <Field label="Band name" required value={s.band_name} onChange={(v) => setS({ ...s, band_name: v })} />
         <NumberField label="Travel per km (€)" value={s.default_km_rate} empty={0} onNumber={(v) => setS({ ...s, default_km_rate: v })} />
@@ -131,6 +133,11 @@ function BandForm({ settings }: { settings: BandSettings }) {
           <TextArea label="What the AI may tell organizers about the band" rows={5} value={s.reply_notes} onChange={(v) => setS({ ...s, reply_notes: v || null })}
             placeholder={'Acoustic folk, 2 sets of 45 minutes.\nWe bring our own PA for up to 100 people.\nWe need parking close to the entrance and a warm meal.'} />
           <p className="mt-1 text-xs text-bear-muted">The AI only uses facts from here, the request and the email.</p>
+        </div>
+        <div className="sm:col-span-3">
+          <TextArea label="Your standard reply to wedding requests" rows={10} value={s.wedding_reply} onChange={(v) => setS({ ...s, wedding_reply: v || null })}
+            placeholder={'Dag {name},\n\nProficiat met jullie trouwplannen! …'} />
+          <p className="mt-1 text-xs text-bear-muted">Write {'{name}'} and {'{date}'} where their name and the date belong.</p>
         </div>
         <p className="text-sm text-bear-muted sm:col-span-3">New rates apply to new gigs. Existing gigs keep their own.</p>
         <div><button className="btn-primary" disabled={busy}>Save</button></div>

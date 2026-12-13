@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { CalendarSearch, Copy, Mail, Sparkles } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { InquiryBadge } from '../components/inquiry'
+import { GigTypeBadge, GmailLink, InquiryBadge } from '../components/inquiry'
 import { InquiryForm } from '../components/InquiryForm'
 import { Badge, Empty, Field, Loading, MapLink, PageHeader, Section, Select, TextArea, type Tone } from '../components/ui'
 import { useMe } from '../lib/auth'
@@ -12,11 +12,11 @@ import { useMembers, useRows, useRun, useSettings } from '../lib/hooks'
 import { updateCalendars } from '../lib/inquiries'
 import { callFunction, db } from '../lib/supabase'
 import { fillTravel } from '../lib/travel'
-import type { CalendarStatus, Inquiry, Rsvp, RsvpResponse } from '../lib/types'
+import type { BandSettings, CalendarStatus, Inquiry, Rsvp, RsvpResponse } from '../lib/types'
 import { euro, longDate, timeRange } from '../utils/format'
 import { detectLanguage, type Language } from '../utils/language'
 import { judgeLineup, type Lineup, type Verdict } from '../utils/lineup'
-import { pollMailto, pollMessage, replyText } from '../utils/messageTemplates'
+import { pollMailto, pollMessage, replyText, weddingText } from '../utils/messageTemplates'
 
 const CALENDAR: Record<CalendarStatus, { label: string; tone: Tone }> = {
   free: { label: 'Calendar free', tone: 'green' },
@@ -61,8 +61,10 @@ export default function InquiryDetail() {
   const isSub = (r: Rsvp) => band.some((m) => m.id === r.member_id && m.is_substitute)
   const isEssential = (r: Rsvp) => band.some((m) => m.id === r.member_id && m.is_essential)
   const regulars = polled.filter((r) => !isSub(r))
-  const lineup = judgeLineup(polled, band, settings.min_players ?? 1)
-  const freeSubs = band.filter((m) => m.is_active && m.is_substitute && !polled.some((r) => r.member_id === m.id))
+  // A wedding is played by the few who were asked, so the usual minimum doesn't apply
+  const minimum = settings.min_players ?? 1
+  const lineup = judgeLineup(polled, band, inquiry.gig_type === 'wedding' ? Math.min(minimum, regulars.length) : minimum)
+  const notAsked = band.filter((m) => m.is_active && !polled.some((r) => r.member_id === m.id))
   const nameOf = (r: Rsvp) => band.find((m) => m.id === r.member_id)?.name ?? '?'
   const isOpen = ['new', 'polling', 'ready_to_reply'].includes(inquiry.status)
   const setStatus = (status: Inquiry['status'], message?: string) => run(() => db.update<Inquiry>('gig_inquiries', inquiry.id, { status }), message)
@@ -79,7 +81,7 @@ export default function InquiryDetail() {
     await markPolling()
   }
 
-  const askSubstitute = (member_id: string) =>
+  const askExtra = (member_id: string) =>
     run(async () => {
       await db.insert<Rsvp>('inquiry_rsvps', { inquiry_id: inquiry.id, member_id })
       if (inquiry.status !== 'polling' && lineup.verdict !== 'impossible') await db.update<Inquiry>('gig_inquiries', inquiry.id, { status: 'polling' })
@@ -117,12 +119,14 @@ export default function InquiryDetail() {
             {inquiry.organization && <p className="text-bear-muted">{inquiry.organization}</p>}
             {inquiry.booker_id && <p><Link className="link" to={`/bookers/${inquiry.booker_id}`}>Booker profile and history</Link></p>}
             <div className="mt-2 flex flex-wrap gap-2 empty:hidden">
+              <GigTypeBadge type={inquiry.gig_type} />
               {inquiry.event_type && <Badge tone="blue">{inquiry.event_type}</Badge>}
               {inquiry.gig_size && <Badge tone="grey">{{ small: 'Small gig', medium: 'Medium gig', large: 'Large gig' }[inquiry.gig_size]}</Badge>}
               {inquiry.audience_size != null && <Badge tone="grey">{inquiry.audience_size} people</Badge>}
               {inquiry.bring_pa != null && <Badge tone={inquiry.bring_pa ? 'amber' : 'green'}>{inquiry.bring_pa ? 'Bring our PA' : 'PA is there'}</Badge>}
             </div>
             {inquiry.notes && <p className="mt-2 whitespace-pre-wrap">{inquiry.notes}</p>}
+            {me.is_admin && inquiry.gmail_thread_id && <p className="mt-2"><GmailLink threadId={inquiry.gmail_thread_id} account={inquiry.gmail_account} /></p>}
             {inquiry.raw_snippet && (
               <details className="mt-2">
                 <summary className="text-bear-muted">Original message</summary>
@@ -164,11 +168,11 @@ export default function InquiryDetail() {
             <a className="btn-plain" href={pollMailto(inquiry, regulars, band)} onClick={markPolling}><Mail size={16} aria-hidden /> Open band email</a>
           </div>
         )}
-        {isOpen && freeSubs.length > 0 && (
+        {isOpen && notAsked.length > 0 && (
           <div className="mt-4 max-w-xs">
-            <Select label="Ask a substitute" value="" disabled={busy} onChange={askSubstitute}>
+            <Select label="Ask someone else" value="" disabled={busy} onChange={askExtra}>
               <option value="" disabled>Choose…</option>
-              {freeSubs.map((m) => <option key={m.id} value={m.id}>{[m.name, m.role].filter(Boolean).join(', ')}</option>)}
+              {notAsked.map((m) => <option key={m.id} value={m.id}>{[m.name, m.role, m.is_substitute && 'substitute'].filter(Boolean).join(', ')}</option>)}
             </Select>
           </div>
         )}
@@ -180,7 +184,7 @@ export default function InquiryDetail() {
       </Section>
 
       {me.is_admin && inquiry.status !== 'archived' && (
-        <ReplySection key={`${inquiry.id}-${inquiry.status}`} inquiry={inquiry} lineup={lineup} bandName={settings.band_name} />
+        <ReplySection key={`${inquiry.id}-${inquiry.status}-${inquiry.gig_type}`} inquiry={inquiry} lineup={lineup} settings={settings} />
       )}
 
       {isOpen ? (
@@ -198,7 +202,7 @@ export default function InquiryDetail() {
   )
 }
 
-function ReplySection({ inquiry, lineup, bandName }: { inquiry: Inquiry; lineup: Lineup; bandName: string }) {
+function ReplySection({ inquiry, lineup, settings }: { inquiry: Inquiry; lineup: Lineup; settings: BandSettings }) {
   const { run, busy } = useRun()
   const [chosenKind, setKind] = useState<'accept' | 'decline' | null>(null)
   const [chosenLanguage, setLanguage] = useState<Language | null>(null)
@@ -207,7 +211,9 @@ function ReplySection({ inquiry, lineup, bandName }: { inquiry: Inquiry; lineup:
   const [edited, setEdited] = useState<string | null>(null)
   const [writing, setWriting] = useState(false)
   const kind = chosenKind ?? (inquiry.status === 'declined' || (inquiry.status !== 'accepted' && ['impossible', 'too_few'].includes(lineup.verdict)) ? 'decline' : 'accept')
-  const text = edited ?? replyText(kind, inquiry, bandName, language)
+  const wedding = inquiry.gig_type === 'wedding'
+  const ownReply = wedding && kind === 'accept' ? settings.wedding_reply : null
+  const text = edited ?? (ownReply ? weddingText(ownReply, inquiry, language) : replyText(kind, inquiry, settings.band_name, language))
 
   const writeWithAi = async () => {
     setWriting(true)
@@ -231,7 +237,7 @@ function ReplySection({ inquiry, lineup, bandName }: { inquiry: Inquiry; lineup:
     }}>{label}</button>
   )
   return (
-    <Section title="Reply to the organizer" action={<div className="flex">{tab('accept', 'Accept')}{tab('decline', 'Decline')}</div>}>
+    <Section title="Reply to the organizer" action={<div className="flex">{tab('accept', wedding && settings.wedding_reply ? 'Wedding reply' : 'Accept')}{tab('decline', 'Decline')}</div>}>
       {['new', 'polling', 'ready_to_reply'].includes(inquiry.status) && !['complete', 'reduced'].includes(lineup.verdict) && (
         <p className={`mb-3 text-sm ${VERDICT[lineup.verdict]}`}>{lineup.text}</p>
       )}
@@ -247,6 +253,13 @@ function ReplySection({ inquiry, lineup, bandName }: { inquiry: Inquiry; lineup:
         <Field label="Anything to mention? (optional)" placeholder="e.g. we can bring our own PA" value={note} onChange={setNote} />
         <button className="btn-primary" disabled={busy} onClick={writeWithAi}><Sparkles size={16} aria-hidden /> {writing ? 'Writing…' : 'Write with AI'}</button>
       </div>
+      {wedding && kind === 'accept' && (
+        <p className="mb-3 text-sm text-bear-muted">
+          {!ownReply ? 'Add your standard wedding email under Settings to use it here.'
+            : detectLanguage(ownReply) !== language && edited === null ? 'This is your standard wedding email, in its own language. "Write with AI" translates it.'
+            : 'Based on your standard wedding email. "Write with AI" adapts it to their message.'}
+        </p>
+      )}
       <TextArea label="Message" rows={14} value={text} onChange={setEdited} />
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <button className="btn-plain" disabled={busy || !isGoogleConfigured} onClick={createDraft}>

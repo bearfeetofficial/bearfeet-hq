@@ -92,6 +92,8 @@ database rules decide who sees what. Never put the Supabase `service_role` key o
 - Every member can see everyone's address and IBAN, and can edit gigs. Only admins manage members,
   band defaults, Gmail sync and replies.
 - Nobody can confirm a gig when an essential member said no, and substitutes can't replace them.
+- Requests are either a wedding ceremony or an event. For a wedding, only members ticked as playing weddings are
+  asked, and the reply starts from the standard wedding email under Settings.
 - Substitutes only answer through their own link. They can't log in or see band data.
 - An availability link works for whoever has it, so it only ever shows that one request.
 - The calendar check looks from 3 hours before the start until the end (4 hours if unknown), or at the

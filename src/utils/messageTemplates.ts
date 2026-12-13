@@ -81,6 +81,13 @@ export function replyText(kind: 'accept' | 'decline', inquiry: Inquiry, bandName
   return [text.hello, ...text[kind], `${text.bye}\n${bandName}`].join('\n\n')
 }
 
+/** The band's own wedding email, with the couple's name and date filled in. */
+export function weddingText(template: string, inquiry: Inquiry, language: Language): string {
+  const name = inquiry.sender_name.includes('@') ? '' : inquiry.sender_name.split(' ')[0]
+  const date = new Intl.DateTimeFormat({ nl: 'nl-BE', en: 'en-GB', fr: 'fr-BE' }[language], { dateStyle: 'full' }).format(new Date(`${inquiry.proposed_date}T12:00`))
+  return template.replace(/ ?\{name\}/gi, (m) => name && (m.startsWith(' ') ? ` ${name}` : name)).replace(/\{date\}/gi, () => date)
+}
+
 /** A friendly note to an earlier client or a new place, for when there are few gigs. */
 export function contactAgainText(booker: Booker, bandName: string, language: Language, lastGig?: Gig, knowsUs = true): { subject: string; body: string } {
   // A venue's name is no way to greet someone
