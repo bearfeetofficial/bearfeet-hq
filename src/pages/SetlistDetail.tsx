@@ -1,70 +1,154 @@
 import { useState } from 'react'
+import { flushSync } from 'react-dom'
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { GripVertical, Plus, Trash2 } from 'lucide-react'
-import { useNavigate, useParams } from 'react-router-dom'
-import { Empty, Field, Loading, NumberField, PageHeader, Section, TextArea } from '../components/ui'
+import { GripVertical, Plus, Printer, Trash2 } from 'lucide-react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { PrintSheet } from '../components/PrintSheet'
+import { Empty, Field, Loading, PageHeader, Section, TextArea } from '../components/ui'
 import { useRows, useRun } from '../lib/hooks'
 import { db } from '../lib/supabase'
-import type { Setlist, SetlistItem } from '../lib/types'
-import { duration, parseDuration } from '../utils/format'
+import type { Setlist, SetlistItem, Song } from '../lib/types'
+import { duration } from '../utils/format'
+import { facts, numbers, withSongs, type Line } from '../utils/setlist'
 
-type Song = Omit<SetlistItem, 'setlist_id' | 'position'>
+const summary = (lines: Line[]) => {
+  const songs = lines.filter((l) => l.song_id).length
+  const total = duration(lines.reduce((sum, l) => sum + (l.duration_seconds ?? 0), 0))
+  return [`${songs} song${songs === 1 ? '' : 's'}`, total].filter(Boolean).join(' · ')
+}
 
 export default function SetlistDetail() {
   const { id } = useParams()
   const setlists = useRows<Setlist>('setlists', { id: id! })
   const items = useRows<SetlistItem>('setlist_items', { setlist_id: id! }, 'position')
-  if (setlists.isPending || items.isPending) return <Loading />
+  const songs = useRows<Song>('songs', {}, 'title')
+  const [editing, setEditing] = useState<boolean | null>(null)
+  if (setlists.isPending || items.isPending || songs.isPending) return <Loading />
   const setlist = setlists.data?.[0]
-  if (!setlist || !items.data) return <Empty>This setlist doesn't exist (anymore).</Empty>
-  return <Editor key={id} setlist={setlist} items={items.data} />
+  if (!setlist || !items.data || !songs.data) return <Empty>This setlist doesn't exist (anymore).</Empty>
+  return editing ?? !items.data.length
+    ? <Editor key={id} setlist={setlist} items={items.data} songs={songs.data} onDone={() => setEditing(false)} />
+    : <View setlist={setlist} lines={withSongs(items.data, songs.data)} onEdit={() => setEditing(true)} />
 }
 
-function Editor({ setlist, items }: { setlist: Setlist; items: SetlistItem[] }) {
+function View({ setlist, lines, onEdit }: { setlist: Setlist; lines: (Line & { song?: Song })[]; onEdit: () => void }) {
+  const [withLyrics, setWithLyrics] = useState(false)
+  const number = numbers(lines)
+  const print = (lyrics: boolean) => {
+    flushSync(() => setWithLyrics(lyrics))
+    const before = document.title
+    document.title = setlist.title // becomes the name of the PDF
+    window.addEventListener('afterprint', () => (document.title = before), { once: true })
+    window.print()
+  }
+  return (
+    <>
+      <div className="print:hidden">
+        <PageHeader title={setlist.title} back={{ to: '/setlists', label: 'Setlists' }}>
+          <button className="btn-plain" onClick={onEdit}>Edit</button>
+          <button className="btn-primary" onClick={() => print(false)}><Printer size={18} aria-hidden /> Print or PDF</button>
+        </PageHeader>
+        {setlist.notes && <p className="mb-5 whitespace-pre-wrap text-bear-muted">{setlist.notes}</p>}
+        <Section title="Songs" action={<span className="text-sm text-bear-muted">{summary(lines)}</span>}>
+          <ol className="divide-y divide-bear-border">
+            {lines.map((l, i) => (
+              <li key={l.id} className="flex items-baseline gap-3 py-2.5">
+                <span className="w-5 shrink-0 text-right text-sm text-bear-muted tabular-nums">{number[i]}</span>
+                <span className="min-w-0 flex-1">
+                  {l.song ? <Link className="font-medium hover:text-bear-amber" to={`/setlists/songs/${l.song.id}?from=${setlist.id}`}>{l.song_title}</Link> : <span className="text-bear-muted italic">{l.song_title}</span>}
+                  {l.performance_notes && <span className="block text-sm text-bear-muted">{l.performance_notes}</span>}
+                </span>
+                <span className="shrink-0 text-sm text-bear-muted tabular-nums">{facts(l)}</span>
+              </li>
+            ))}
+          </ol>
+        </Section>
+        {lines.some((l) => l.song?.lyrics || l.song?.structure) && <button className="link text-sm" onClick={() => print(true)}>Print with lyrics and chords, one song per page</button>}
+      </div>
+      <PrintSheet title={setlist.title} notes={setlist.notes} lines={lines} withLyrics={withLyrics} />
+    </>
+  )
+}
+
+function Editor({ setlist, items, songs, onDone }: { setlist: Setlist; items: SetlistItem[]; songs: Song[]; onDone: () => void }) {
   const navigate = useNavigate()
   const { run, busy } = useRun()
   const [title, setTitle] = useState(setlist.title)
   const [notes, setNotes] = useState(setlist.notes)
-  const [songs, setSongs] = useState<Song[]>(items)
+  const [saved, setLines] = useState<Line[]>(items)
+  const [search, setSearch] = useState('')
+  const lines = withSongs(saved, songs)
+  const number = numbers(lines)
   const sensors = useSensors(useSensor(PointerSensor), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }))
-  const total = songs.reduce((sum, s) => sum + (s.duration_seconds ?? 0), 0)
 
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     if (!over || active.id === over.id) return
-    const index = (id: unknown) => songs.findIndex((s) => s.id === id)
-    setSongs(arrayMove(songs, index(active.id), index(over.id)))
+    const index = (id: unknown) => saved.findIndex((s) => s.id === id)
+    setLines(arrayMove(saved, index(active.id), index(over.id)))
   }
-  const addSong = () =>
-    setSongs([...songs, { id: crypto.randomUUID(), song_title: '', musical_key: null, bpm: null, duration_seconds: null, performance_notes: null }])
+  const add = (song_title: string, song_id: string | null) =>
+    setLines((l) => [...l, { id: crypto.randomUUID(), song_id, song_title, musical_key: null, bpm: null, duration_seconds: null, performance_notes: null }])
+
+  const wanted = search.trim()
+  const matches = songs.filter((s) => `${s.title} ${s.artist ?? ''}`.toLowerCase().includes(wanted.toLowerCase()))
+  const isNew = wanted && !songs.some((s) => s.title.toLowerCase() === wanted.toLowerCase())
+  const addNew = () =>
+    run(async () => {
+      const song = await db.insert<Song>('songs', { title: wanted })
+      add(song.title, song.id)
+      setSearch('')
+    }, 'Added to your songs too')
+
   const save = () =>
     run(async () => {
       await db.update<Setlist>('setlists', setlist.id, { title, notes })
-      await db.rpc('save_setlist_items', { p_setlist_id: setlist.id, p_items: songs })
+      // Also copies the key and tempo, for when the song is deleted later
+      await db.rpc('save_setlist_items', { p_setlist_id: setlist.id, p_items: lines.map((l) => ({ ...l, song: undefined })) })
     }, 'Setlist saved')
 
   return (
-    <form onSubmit={(e) => {
+    <form onSubmit={async (e) => {
       e.preventDefault()
-      save()
+      if (await save()) onDone()
     }}>
       <PageHeader title={setlist.title} back={{ to: '/setlists', label: 'Setlists' }}>
+        {items.length > 0 && <button type="button" className="btn-plain" onClick={onDone}>Cancel</button>}
         <button className="btn-primary" disabled={busy}>Save</button>
       </PageHeader>
-      <Section title="Songs" action={<span className="text-sm text-bear-muted">{songs.length} songs{total > 0 && ` · ${duration(total)}`}</span>}>
+      <Section title="Order" action={<span className="text-sm text-bear-muted">{summary(lines)}</span>}>
+        {!lines.length && <p className="text-sm text-bear-muted">Choose songs below. Drag them here to change the order.</p>}
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
-          <SortableContext items={songs} strategy={verticalListSortingStrategy}>
+          <SortableContext items={saved} strategy={verticalListSortingStrategy}>
             <ol className="grid gap-2">
-              {songs.map((s, i) => (
-                <SongRow key={s.id} song={s} number={i + 1}
-                  onChange={(changes) => setSongs(songs.map((x) => (x.id === s.id ? { ...x, ...changes } : x)))}
-                  onRemove={() => setSongs(songs.filter((x) => x.id !== s.id))} />
+              {lines.map((l, i) => (
+                <LineRow key={l.id} line={l} number={number[i]}
+                  onChange={(changes) => setLines(saved.map((x) => (x.id === l.id ? { ...x, ...changes } : x)))}
+                  onRemove={() => setLines(saved.filter((x) => x.id !== l.id))} />
               ))}
             </ol>
           </SortableContext>
         </DndContext>
-        <button type="button" className="btn-plain mt-3" onClick={addSong}><Plus size={16} aria-hidden /> Add song</button>
+        <button type="button" className="btn-plain mt-3" onClick={() => add('Break', null)}><Plus size={16} aria-hidden /> Add a break</button>
+      </Section>
+      <Section title="Add songs">
+        <Field label="Search, or type a new title" value={search} onChange={setSearch} />
+        <ul className="mt-2 max-h-72 divide-y divide-bear-border overflow-y-auto">
+          {matches.map((s) => {
+            const count = saved.filter((l) => l.song_id === s.id).length
+            return (
+              <li key={s.id}>
+                <button type="button" className="flex w-full items-center gap-3 py-2.5 text-left text-sm hover:text-bear-amber" onClick={() => add(s.title, s.id)}>
+                  <Plus size={16} className="shrink-0 text-bear-amber" aria-hidden />
+                  <span className="min-w-0 flex-1 truncate">{s.title}{s.artist && <span className="text-bear-muted"> · {s.artist}</span>}</span>
+                  {count > 0 && <span className="shrink-0 text-bear-muted">In the list{count > 1 && ` ${count}×`}</span>}
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+        {isNew && <button type="button" className="btn-plain mt-2" disabled={busy} onClick={addNew}><Plus size={16} aria-hidden /> Add “{wanted}” as a new song</button>}
       </Section>
       <Section title="About this setlist">
         <div className="grid gap-4">
@@ -75,34 +159,30 @@ function Editor({ setlist, items }: { setlist: Setlist; items: SetlistItem[] }) 
       <div className="flex justify-between">
         <button className="btn-primary" disabled={busy}>Save</button>
         <button type="button" className="btn-danger" disabled={busy} onClick={async () => {
-          if (window.confirm(`Delete "${setlist.title}"? Gigs and rehearsals using it will have no setlist.`) && (await run(() => db.remove('setlists', setlist.id), 'Setlist deleted'))) navigate('/setlists')
+          if (window.confirm(`Delete "${setlist.title}"? Gigs and rehearsals using it will have no setlist. The songs stay in your library.`) && (await run(() => db.remove('setlists', setlist.id), 'Setlist deleted'))) navigate('/setlists')
         }}>Delete setlist</button>
       </div>
     </form>
   )
 }
 
-function SongRow({ song, number, onChange, onRemove }: { song: Song; number: number; onChange: (c: Partial<Song>) => void; onRemove: () => void }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: song.id })
-  const [length, setLength] = useState(duration(song.duration_seconds))
+function LineRow({ line, number, onChange, onRemove }: { line: Line; number: number | null; onChange: (c: Partial<Line>) => void; onRemove: () => void }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: line.id })
   return (
     <li ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={`rounded-lg border border-bear-border bg-bear-bg2 p-3 ${isDragging ? 'relative z-10 border-bear-amber' : ''}`}>
-      <div className="flex items-center gap-2">
-        <button type="button" className="touch-none p-2 text-bear-muted" aria-label={`Move song ${number}`} {...attributes} {...listeners}><GripVertical size={18} /></button>
-        <span className="w-5 text-right text-sm text-bear-muted tabular-nums">{number}</span>
-        <input className="input font-medium" required aria-label={`Title of song ${number}`} placeholder="Song title" value={song.song_title} onChange={(e) => onChange({ song_title: e.target.value })} />
-        <button type="button" className="p-2 text-bear-muted hover:text-bear-red" aria-label={`Remove ${song.song_title || `song ${number}`}`} onClick={onRemove}><Trash2 size={18} /></button>
+      className={`flex items-start gap-2 rounded-lg border border-bear-border bg-bear-bg2 p-2 ${isDragging ? 'relative z-10 border-bear-amber' : ''}`}>
+      <button type="button" className="touch-none p-2 text-bear-muted" aria-label={`Move ${line.song_title}`} {...attributes} {...listeners}><GripVertical size={18} /></button>
+      <div className="min-w-0 flex-1">
+        {line.song_id ? (
+          <p className="flex items-baseline gap-2 py-1.5">
+            <span className="text-sm text-bear-muted tabular-nums">{number}</span>
+            <span className="min-w-0 flex-1 font-medium break-words">{line.song_title}</span>
+            <span className="shrink-0 text-xs text-bear-muted">{facts(line)}</span>
+          </p>
+        ) : <input className="input mb-1 italic" required aria-label="Text" value={line.song_title} onChange={(e) => onChange({ song_title: e.target.value })} />}
+        <input className="input" aria-label={`Notes for ${line.song_title}`} placeholder="Notes for this gig" value={line.performance_notes ?? ''} onChange={(e) => onChange({ performance_notes: e.target.value || null })} />
       </div>
-      <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-[5rem_5rem_5rem_1fr]">
-        <Field label="Key" placeholder="Am" value={song.musical_key} onChange={(v) => onChange({ musical_key: v || null })} />
-        <NumberField label="BPM" step="1" value={song.bpm} empty={null} onNumber={(bpm) => onChange({ bpm })} />
-        <Field label="Length" placeholder="3:45" value={length} onChange={(v) => {
-          setLength(v)
-          onChange({ duration_seconds: parseDuration(v) })
-        }} />
-        <Field label="Notes" className="col-span-3 sm:col-span-1" placeholder="Capo 2, segue into next" value={song.performance_notes} onChange={(v) => onChange({ performance_notes: v || null })} />
-      </div>
+      <button type="button" className="p-2 text-bear-muted hover:text-bear-red" aria-label={`Remove ${line.song_title}`} onClick={onRemove}><Trash2 size={18} /></button>
     </li>
   )
 }

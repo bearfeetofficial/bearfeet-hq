@@ -19,7 +19,7 @@ interface GmailMessage {
   payload: GmailPart
 }
 
-export type InquiryCandidate = Omit<Inquiry, 'id' | 'status' | 'reply_draft_id' | 'last_sent_at' | 'last_received_at' | 'settled_at' | 'booker_id' | 'proposed_date'> & {
+export type InquiryCandidate = Omit<Inquiry, 'id' | 'status' | 'reply_draft_id' | 'last_sent_at' | 'last_received_at' | 'settled_at' | 'created_at' | 'booker_id' | 'proposed_date'> & {
   proposed_date: string | null
   sent_on: string
 }
@@ -121,6 +121,12 @@ export async function findConversations(query: string, seenThreads: Set<string>)
   return { conversations, skipped, more }
 }
 
+/** One conversation as text, for writing an answer to it. */
+export async function readConversation(threadId: string): Promise<string> {
+  const [messages] = await readThreads([threadId])
+  return conversationText(messages)
+}
+
 /** The messages in order, without the older text each reply quotes, short enough for the AI. */
 function conversationText(messages: GmailMessage[]): string {
   const seen = new Set<string>()
@@ -173,10 +179,11 @@ export async function saveReplyDraft(inquiry: Inquiry, body: string, file?: Wedd
   let messageId = ''
   let references = ''
   let subject = inquiry.subject ?? 'Your gig request'
-  if (inquiry.gmail_message_id) {
+  if (inquiry.gmail_thread_id) {
     const params = new URLSearchParams({ format: 'metadata' })
     for (const h of ['Message-ID', 'References', 'Subject']) params.append('metadataHeaders', h)
-    const original = await googleFetch<GmailMessage>(`${API}/messages/${inquiry.gmail_message_id}?${params}`)
+    const { messages } = await googleFetch<{ messages: GmailMessage[] }>(`${API}/threads/${inquiry.gmail_thread_id}?${params}`)
+    const original = messages.filter((m) => !m.labelIds?.includes('DRAFT')).at(-1)! // answer the latest message
     messageId = header(original.payload, 'Message-ID')
     references = header(original.payload, 'References')
     subject = header(original.payload, 'Subject') || subject

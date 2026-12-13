@@ -21,9 +21,14 @@ await db.exec(`
   update members set is_essential = true where name = 'Charlie';
   update members set plays_weddings = true where name in ('Alex', 'Charlie');
   insert into setlists (title) values ('Summer set');
+  insert into songs (title, artist, musical_key, bpm, duration_seconds, structure, lyrics, audio_url, doc_url) values
+    ('First Song', 'The Examples', 'G', 110, 215, 'Intro, verse, chorus', E'G        C\nLa la la la\nG        D\nLa la la', 'https://drive.google.com/file/d/abc123/view', null),
+    ('Second Song', null, 'Am', 92, 260, null, null, 'https://files.example.test/second.mp3', 'https://docs.google.com/document/d/doc123/edit'),
+    ('Third Song', null, null, null, null, null, null, null, null);
   insert into setlist_items (setlist_id, position, song_title, musical_key, bpm, duration_seconds)
     select id, 1, 'First Song', 'G', 110, 215 from setlists union all
     select id, 2, 'Second Song', 'Am', 92, 260 from setlists;
+  update setlist_items i set song_id = s.id from songs s where s.title = i.song_title;
   insert into gig_inquiries (sender_name, sender_email, subject, raw_snippet, proposed_date, start_time, end_time, venue_name, venue_address, offered_fee)
     values ('Robin Peeters', 'robin@example.test', 'Summer party', 'Beste, wij zoeken een band voor ons zomerfeest. Zouden jullie graag komen spelen? Met vriendelijke groeten, Robin',
       current_date + 60, '20:00', '22:00', 'De Zaal', 'Grote Markt, Antwerpen', 850);

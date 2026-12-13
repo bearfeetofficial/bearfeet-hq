@@ -97,6 +97,10 @@ database rules decide who sees what. Never put the Supabase `service_role` key o
   asked, and the reply starts from the standard wedding email under Settings.
 - "Check my email" looks for new requests and for replies to existing ones, and repeats every 5 minutes while the app
   is open and connected. Google's access lasts about an hour. Replies outside the original Gmail conversation aren't seen.
+- Home tells admins what to do next per request: send a first reply, remind the band, or email the organizer once everyone
+  answered. Answers that come in by chat or phone can be filled in on the request.
+- Songs live in one library (Setlists > Songs). Setlists show the library's current key and tempo. Recordings stay in Google
+  Drive: whoever listens needs access to the file there.
 - Original emails are visible to admins only. Members see the details and notes taken from them.
 - Substitutes only answer through their own link. They can't log in or see band data.
 - An availability link works for whoever has it, so it only ever shows that one request.

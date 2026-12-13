@@ -19,6 +19,10 @@
     @apply bg-bear-bg text-bear-text antialiased;
     -webkit-tap-highlight-color: transparent;
   }
+  @media print {
+    @page { margin: 15mm; }
+    html, body { background: white; color: black; }
+  }
   button:not(:disabled), summary { cursor: pointer; }
   :focus-visible { @apply outline-2 outline-offset-2 outline-bear-amber; }
 }

@@ -1,14 +1,17 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { SetlistTabs } from '../components/SetlistTabs'
 import { Empty, Field, Loading, PageHeader, RowLink } from '../components/ui'
 import { useRows, useRun } from '../lib/hooks'
 import { db } from '../lib/supabase'
-import type { Setlist, SetlistItem } from '../lib/types'
+import type { Setlist, SetlistItem, Song } from '../lib/types'
 import { duration } from '../utils/format'
+import { withSongs } from '../utils/setlist'
 
 export default function Setlists() {
   const setlists = useRows<Setlist>('setlists', {}, 'title')
-  const items = useRows<SetlistItem>('setlist_items', {}, 'position').data ?? []
+  const library = useRows<Song>('songs', {}, 'title').data ?? []
+  const items = withSongs(useRows<SetlistItem>('setlist_items', {}, 'position').data ?? [], library)
   const navigate = useNavigate()
   const { run, busy } = useRun()
   const [title, setTitle] = useState('')
@@ -16,6 +19,7 @@ export default function Setlists() {
   return (
     <>
       <PageHeader title="Setlists" />
+      <SetlistTabs />
       <form className="mb-6 flex items-end gap-2" onSubmit={(e) => {
         e.preventDefault()
         run(async () => navigate(`/setlists/${(await db.insert<Setlist>('setlists', { title })).id}`))
@@ -27,8 +31,9 @@ export default function Setlists() {
         <div className="grid gap-2">
           {setlists.data.map((s) => {
             const songs = items.filter((i) => i.setlist_id === s.id)
+            const count = songs.filter((i) => i.song_id).length
             const total = duration(songs.reduce((sum, i) => sum + (i.duration_seconds ?? 0), 0))
-            return <RowLink key={s.id} to={`/setlists/${s.id}`} title={s.title} subtitle={[`${songs.length} song${songs.length === 1 ? '' : 's'}`, total].filter(Boolean).join(' · ')} />
+            return <RowLink key={s.id} to={`/setlists/${s.id}`} title={s.title} subtitle={[`${count} song${count === 1 ? '' : 's'}`, total].filter(Boolean).join(' · ')} />
           })}
         </div>
       ) : <Empty>No setlists yet.</Empty>}

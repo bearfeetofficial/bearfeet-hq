@@ -121,8 +121,8 @@ function BandForm({ settings }: { settings: BandSettings }) {
     <Section title="Band defaults">
       <form className="grid gap-4 sm:grid-cols-3" onSubmit={(e) => {
         e.preventDefault()
-        const { band_name, default_km_rate, default_band_cut_pct, gmail_query, min_players, reply_notes, wedding_reply } = s
-        run(() => db.update<BandSettings>('band_settings', 1, { band_name, default_km_rate, default_band_cut_pct, gmail_query, min_players, reply_notes, wedding_reply }), 'Saved')
+        const { band_name, default_km_rate, default_band_cut_pct, gmail_query, min_players, reply_notes, wedding_reply, event_reply } = s
+        run(() => db.update<BandSettings>('band_settings', 1, { band_name, default_km_rate, default_band_cut_pct, gmail_query, min_players, reply_notes, wedding_reply, event_reply }), 'Saved')
       }}>
         <Field label="Band name" required value={s.band_name} onChange={(v) => setS({ ...s, band_name: v })} />
         <NumberField label="Travel per km (€)" value={s.default_km_rate} empty={0} onNumber={(v) => setS({ ...s, default_km_rate: v })} />
@@ -136,9 +136,13 @@ function BandForm({ settings }: { settings: BandSettings }) {
           <p className="mt-1 text-xs text-bear-muted">The AI only uses facts from here, the request and the email.</p>
         </div>
         <div className="sm:col-span-3">
-          <TextArea label="Your standard reply to wedding requests" rows={10} value={s.wedding_reply} onChange={(v) => setS({ ...s, wedding_reply: v || null })}
+          <TextArea label="Your standard first reply to wedding requests" rows={10} value={s.wedding_reply} onChange={(v) => setS({ ...s, wedding_reply: v || null })}
             placeholder={'Dag {name},\n\nProficiat met jullie trouwplannen! …'} />
-          <p className="mt-1 text-xs text-bear-muted">Write {'{name}'} and {'{date}'} where their name and the date belong.</p>
+        </div>
+        <div className="sm:col-span-3">
+          <TextArea label="Your standard first reply to other requests" rows={10} value={s.event_reply} onChange={(v) => setS({ ...s, event_reply: v || null })}
+            placeholder={'Dag {name},\n\nBedankt voor je aanvraag! We vragen na wie er op {date} kan spelen …'} />
+          <p className="mt-1 text-xs text-bear-muted">In both: write {'{name}'} and {'{date}'} where their name and the date belong.</p>
         </div>
         <p className="text-sm text-bear-muted sm:col-span-3">New rates apply to new gigs. Existing gigs keep their own.</p>
         <div><button className="btn-primary" disabled={busy}>Save</button></div>

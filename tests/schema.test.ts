@@ -5,7 +5,7 @@ import { as, createDb } from '../dev/pglite.mjs'
 const ADMIN = '00000000-0000-4000-8000-000000000001'
 const MEMBER = '00000000-0000-4000-8000-000000000002'
 const STRANGER = '00000000-0000-4000-8000-000000000003'
-const TABLES = ['band_settings', 'members', 'gig_inquiries', 'inquiry_rsvps', 'setlists', 'setlist_items', 'gigs', 'gig_payouts', 'rehearsals', 'rehearsal_attendance', 'bookers']
+const TABLES = ['band_settings', 'members', 'gig_inquiries', 'inquiry_rsvps', 'setlists', 'setlist_items', 'gigs', 'gig_payouts', 'rehearsals', 'rehearsal_attendance', 'bookers', 'songs']
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let db: any
@@ -20,6 +20,7 @@ beforeEach(async () => {
       ('${ADMIN}', 'ann@test.dev', now()), ('${MEMBER}', 'Bob@test.dev', now()), ('${STRANGER}', 'eve@test.dev', now());
     insert into members (name, email, is_admin) values ('Ann', 'ann@test.dev', true), ('Bob', 'bob@test.dev', false);
     insert into setlists (title) values ('Main');
+    insert into songs (title) values ('Song');
     insert into setlist_items (setlist_id, position, song_title) select id, 1, 'Song' from setlists;
     insert into rehearsals (rehearsal_date, start_time, location_name) values ('2027-01-01', '20:00', 'Shed');
     insert into rehearsal_attendance (rehearsal_id, member_id) select r.id, m.id from rehearsals r, members m;
@@ -309,4 +310,13 @@ it('keeps the song list for admins', async () => {
   expect(await q(MEMBER, 'select name from wedding_file')).toEqual([])
   await expect(q(null, 'select name from wedding_file')).rejects.toThrow(/permission denied/)
   await expect(q(ADMIN, `update wedding_file set data = repeat('A', 2900000)`)).rejects.toThrow(/check constraint/)
+})
+
+it('links setlists to songs, and keeps the title when a song is deleted', async () => {
+  const song = (await q(MEMBER, 'select id from songs'))[0].id
+  const list = (await q(MEMBER, 'select id from setlists'))[0].id
+  await q(MEMBER, 'select save_setlist_items($1, $2)', [list, JSON.stringify([{ song_id: song, song_title: 'Song', bpm: 90 }, { song_id: null, song_title: 'Break' }])])
+  expect(await q(MEMBER, 'select song_id, song_title, bpm from setlist_items order by position')).toEqual([{ song_id: song, song_title: 'Song', bpm: 90 }, { song_id: null, song_title: 'Break', bpm: null }])
+  await q(MEMBER, 'delete from songs')
+  expect(await q(MEMBER, 'select song_id, song_title from setlist_items order by position')).toEqual([{ song_id: null, song_title: 'Song' }, { song_id: null, song_title: 'Break' }])
 })

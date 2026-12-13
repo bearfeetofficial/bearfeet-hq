@@ -22,6 +22,8 @@ import Rehearsals from './pages/Rehearsals'
 import RsvpPublic from './pages/RsvpPublic'
 import SetlistDetail from './pages/SetlistDetail'
 import Setlists from './pages/Setlists'
+import SongDetail from './pages/SongDetail'
+import Songs from './pages/Songs'
 import Settings from './pages/Settings'
 
 export default function App({ authError }: { authError: string | null }) {
@@ -96,6 +98,8 @@ function PrivateApp({ authError }: { authError: string | null }) {
             <Route path="rehearsals" element={<Rehearsals />} />
             <Route path="rehearsals/:id" element={<RehearsalDetail />} />
             <Route path="setlists" element={<Setlists />} />
+            <Route path="setlists/songs" element={<Songs />} />
+            <Route path="setlists/songs/:id" element={<SongDetail />} />
             <Route path="setlists/:id" element={<SetlistDetail />} />
             <Route path="settings" element={<Settings />} />
             <Route path="*" element={<Navigate to="/" replace />} />

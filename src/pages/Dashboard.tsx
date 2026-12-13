@@ -2,11 +2,11 @@ import { Link } from 'react-router-dom'
 import { CheckEmailButton } from '../components/inquiry'
 import { Badge, Empty, Loading, PageHeader, RowLink } from '../components/ui'
 import { useMe } from '../lib/auth'
-import { useRows } from '../lib/hooks'
+import { useMembers, useRows, useSettings } from '../lib/hooks'
 import { useMailbox } from '../lib/mailbox'
 import type { Gig, Inquiry, Rehearsal, Rsvp } from '../lib/types'
-import { withReply } from '../utils/conversation'
 import { shortDate, time, today } from '../utils/format'
+import { nextStep } from '../utils/nextStep'
 
 export default function Dashboard() {
   const me = useMe()
@@ -14,8 +14,10 @@ export default function Dashboard() {
   const gigs = useRows<Gig>('gigs', {}, 'gig_date')
   const rehearsals = useRows<Rehearsal>('rehearsals', {}, 'rehearsal_date')
   const inquiries = useRows<Inquiry>('gig_inquiries', {}, 'proposed_date')
-  const rsvps = useRows<Rsvp>('inquiry_rsvps', { member_id: me.id })
-  if (gigs.isPending || rehearsals.isPending || inquiries.isPending || rsvps.isPending) return <Loading />
+  const rsvps = useRows<Rsvp>('inquiry_rsvps')
+  const members = useMembers()
+  const settings = useSettings()
+  if (gigs.isPending || rehearsals.isPending || inquiries.isPending || rsvps.isPending || members.isPending || !settings) return <Loading />
 
   const upcoming = [
     ...(gigs.data ?? []).filter((g) => g.status === 'confirmed').map((g) => ({
@@ -30,27 +32,31 @@ export default function Dashboard() {
 
   const open = (inquiries.data ?? []).filter((i) => ['new', 'polling', 'ready_to_reply'].includes(i.status))
   const toAnswer = open.flatMap((i) => {
-    const mine = rsvps.data?.find((r) => r.inquiry_id === i.id && r.response === 'pending')
+    const mine = rsvps.data?.find((r) => r.inquiry_id === i.id && r.member_id === me.id && r.response === 'pending')
     return mine ? [{ ...i, token: mine.rsvp_token }] : []
   })
-  const replied = me.is_admin ? withReply(inquiries.data ?? []) : []
-  const ready = open.filter((i) => i.status === 'ready_to_reply')
+  const todo = me.is_admin
+    ? (inquiries.data ?? []).flatMap((i) => {
+        const next = nextStep(i, rsvps.data ?? [], members.data ?? [], settings.min_players ?? 1)
+        return next ? [{ i, next }] : []
+      })
+    : []
 
   return (
     <>
       <PageHeader title={`Hi ${me.name}`}><CheckEmailButton /></PageHeader>
-      {found.length + replied.length > 0 && (
+      {found.length + todo.length > 0 && (
         <section className="mb-8">
-          <h2 className="mb-3 font-semibold">In your email</h2>
+          <h2 className="mb-3 font-semibold">To do for requests</h2>
           <div className="grid gap-2">
             {found.length > 0 && (
               <RowLink to="/inquiries" title={found.length === 1 ? '1 new gig request' : `${found.length} new gig requests`} subtitle="Check the details and add them">
                 <Badge tone="amber">New</Badge>
               </RowLink>
             )}
-            {replied.map((i) => (
-              <RowLink key={i.id} to={`/inquiries/${i.id}`} title={i.venue_name ?? i.subject ?? i.sender_name} subtitle={`${i.sender_name} · ${shortDate(i.proposed_date)}`}>
-                <Badge tone="green">They replied</Badge>
+            {todo.map(({ i, next }) => (
+              <RowLink key={i.id} to={`/inquiries/${i.id}`} title={i.venue_name ?? i.subject ?? i.sender_name} subtitle={<>{i.sender_name} · {shortDate(i.proposed_date)}<span className="block text-bear-text">{next.text}</span></>}>
+                <Badge tone={next.step === 'remind' ? 'grey' : 'green'}>{next.step === 'remind' ? 'Remind' : 'Email'}</Badge>
               </RowLink>
             ))}
           </div>
@@ -63,18 +69,6 @@ export default function Dashboard() {
             {toAnswer.map((i) => (
               <RowLink key={i.id} to={`/rsvp/${i.token}`} title={i.venue_name ?? i.subject ?? i.sender_name} subtitle={shortDate(i.proposed_date)}>
                 <Badge tone="amber">Answer</Badge>
-              </RowLink>
-            ))}
-          </div>
-        </section>
-      )}
-      {me.is_admin && ready.length > 0 && (
-        <section className="mb-8">
-          <h2 className="mb-3 font-semibold">Ready to reply</h2>
-          <div className="grid gap-2">
-            {ready.map((i) => (
-              <RowLink key={i.id} to={`/inquiries/${i.id}`} title={i.venue_name ?? i.subject ?? i.sender_name} subtitle={shortDate(i.proposed_date)}>
-                <Badge tone="green">Reply</Badge>
               </RowLink>
             ))}
           </div>

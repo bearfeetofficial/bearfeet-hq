@@ -1,4 +1,4 @@
-import type { Member, Rsvp } from '../lib/types'
+import type { Inquiry, Member, Rsvp } from '../lib/types'
 
 export type Verdict = 'waiting' | 'impossible' | 'too_few' | 'unsure' | 'reduced' | 'complete'
 
@@ -36,4 +36,10 @@ export function judgeLineup(rsvps: Rsvp[], members: Member[], minPlayers: number
   if (available < regulars) return result('reduced', `You can play with ${available} instead of ${regulars}.`)
   const subs = who('available', (m) => m.is_substitute)
   return result('complete', subs.length ? `Full lineup, with ${subs.join(' and ')} as substitute.` : 'Everyone can play.')
+}
+
+/** A wedding is played by the few who were asked, so the usual minimum doesn't apply. */
+export function minimumFor(inquiry: Pick<Inquiry, 'gig_type'>, rsvps: Rsvp[], members: Member[], minPlayers: number): number {
+  if (inquiry.gig_type !== 'wedding') return minPlayers
+  return Math.min(minPlayers, rsvps.filter((r) => !members.some((m) => m.id === r.member_id && m.is_substitute)).length)
 }

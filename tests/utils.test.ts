@@ -3,13 +3,15 @@ import { calculateGigPayouts, type PlayerPayoutInput } from '../src/utils/payout
 import { parseInquiry } from '../src/utils/inquiryParser'
 import { detectLanguage } from '../src/utils/language'
 import { judgeLineup } from '../src/utils/lineup'
-import { replyText, weddingText } from '../src/utils/messageTemplates'
+import { replyText, standardText } from '../src/utils/messageTemplates'
 import { bookerHistory, notPlayedYet, worthContacting } from '../src/utils/bookers'
 import { cleanContacts, contactsFromTable, inParts } from '../src/utils/contacts'
 import { conversation } from '../src/utils/conversation'
+import { nextStep, suggestedReply } from '../src/utils/nextStep'
+import { googlePreview, numbers, parseSongs, webLink, withSongs } from '../src/utils/setlist'
 import { maybeGigRequest } from '../src/utils/gigWords'
 import { cleanExtraction } from '../src/utils/extraction'
-import type { Booker, Gig, Inquiry, Member, Rsvp, RsvpResponse } from '../src/lib/types'
+import type { Booker, Gig, Inquiry, Member, Rsvp, RsvpResponse, SetlistItem, Song } from '../src/lib/types'
 
 const p = (id: string, km = 0, extra: Partial<PlayerPayoutInput> = {}): PlayerPayoutInput => ({
   memberId: id, name: id, isPlaying: true, carpoolWithMemberId: null, roundTripKm: km, ...extra,
@@ -93,8 +95,8 @@ describe('replies', () => {
 
   it("fills in the band's own wedding email", () => {
     const inquiry = { sender_name: 'Lotte Claes', proposed_date: '2027-06-12' } as Inquiry
-    expect(weddingText('Dag {name},\nOp {date} kost het €$& {name}', inquiry, 'nl')).toBe('Dag Lotte,\nOp zaterdag 12 juni 2027 kost het €$& Lotte')
-    expect(weddingText('Dag {name},', { ...inquiry, sender_name: 'r@x.be' }, 'nl')).toBe('Dag,')
+    expect(standardText('Dag {name},\nOp {date} kost het €$& {name}', inquiry, 'nl')).toBe('Dag Lotte,\nOp zaterdag 12 juni 2027 kost het €$& Lotte')
+    expect(standardText('Dag {name},', { ...inquiry, sender_name: 'r@x.be' }, 'nl')).toBe('Dag,')
   })
 })
 
@@ -183,4 +185,65 @@ it('knows whose turn it is in a conversation', () => {
   const c = (last_sent_at: string | null, last_received_at: string | null, settled_at: string | null = null) => conversation({ last_sent_at, last_received_at, settled_at })?.state
   const [a, b] = ['2026-12-01T10:00:00Z', '2026-12-02T10:00:00+00:00']
   expect([c(null, null), c(null, a), c(b, a), c(a, b), c(a, b, b), c(a, b, a)]).toEqual([undefined, 'unanswered', 'waiting', 'replied', undefined, 'replied'])
+})
+
+describe('next step for a request', () => {
+  const now = Date.parse('2026-12-13T12:00:00Z')
+  const people = ['Ann', 'Bob'].map((name) => ({ id: name, name, is_essential: name === 'Ann', is_substitute: false })) as Member[]
+  const inquiry = (extra: Partial<Inquiry> = {}) =>
+    ({ id: 'i', status: 'polling', proposed_date: '2999-01-01', created_at: '2026-12-12T12:00:00Z', last_sent_at: '2026-12-12T13:00:00Z', last_received_at: '2026-12-12T11:00:00Z', settled_at: null, gig_type: null, ...extra }) as Inquiry
+  const rsvps = (a: RsvpResponse, b: RsvpResponse) =>
+    [['Ann', a], ['Bob', b]].map(([member_id, response]) => ({ inquiry_id: 'i', member_id, response, responded_at: response === 'pending' ? null : '2026-12-13T10:00:00Z' })) as Rsvp[]
+  const step = (i: Inquiry, r: Rsvp[]) => nextStep(i, r, people, 2, now)
+
+  it('follows the request from the first email to the answer', () => {
+    expect(step(inquiry({ status: 'new', last_sent_at: null }), rsvps('pending', 'pending'))?.step).toBe('first')
+    expect(step(inquiry(), rsvps('available', 'pending'))).toBeNull()
+    expect(step(inquiry({ created_at: '2026-12-09T12:00:00Z' }), rsvps('available', 'pending'))).toEqual({ step: 'remind', text: 'Waiting for Bob' })
+    expect(step(inquiry(), rsvps('available', 'available'))).toEqual({ step: 'tell', text: 'Tell them the band can play' })
+    expect(step(inquiry(), rsvps('unavailable', 'pending'))?.text).toBe("Tell them it won't work")
+    expect(step(inquiry({ last_sent_at: '2026-12-13T11:00:00Z' }), rsvps('available', 'available'))).toBeNull()
+    expect(step(inquiry({ settled_at: '2026-12-13T11:00:00Z' }), rsvps('available', 'available'))).toBeNull()
+    expect(step(inquiry({ last_received_at: '2026-12-13T11:30:00Z' }), rsvps('pending', 'pending'))?.step).toBe('answer')
+  })
+
+  it('also reminds you when the gig was confirmed before they heard, but not for gigs without emails', () => {
+    expect(step(inquiry({ status: 'accepted' }), rsvps('available', 'available'))?.step).toBe('tell')
+    expect(step(inquiry({ status: 'accepted', last_sent_at: null, last_received_at: null }), rsvps('available', 'available'))).toBeNull()
+    expect(step(inquiry({ status: 'archived' }), rsvps('available', 'available'))).toBeNull()
+    expect(step(inquiry({ proposed_date: '2020-01-01' }), rsvps('available', 'available'))).toBeNull()
+  })
+
+  it('suggests the email that fits', () => {
+    expect(suggestedReply(inquiry(), { step: 'answer', text: '' }, 'waiting')).toBe('answer')
+    expect(suggestedReply(inquiry(), null, 'waiting')).toBe('info')
+    expect(suggestedReply(inquiry(), null, 'reduced')).toBe('accept')
+    expect(suggestedReply(inquiry(), null, 'too_few')).toBe('decline')
+    expect(suggestedReply(inquiry({ gig_type: 'wedding', last_sent_at: null }), null, 'complete')).toBe('info')
+  })
+})
+
+describe('songs', () => {
+  it('reads a pasted list', () => {
+    expect(parseSongs('1. Jolene - Dolly Parton\n\n- Twenty-One\n9 to 5 – Dolly Parton')).toEqual([
+      { title: 'Jolene', artist: 'Dolly Parton' }, { title: 'Twenty-One', artist: null }, { title: '9 to 5', artist: 'Dolly Parton' },
+    ])
+  })
+
+  it('shows the library version, keeps lines without a song, and numbers only songs', () => {
+    const items = [{ song_id: 's', song_title: 'Old', bpm: 90 }, { song_id: null, song_title: 'Break' }, { song_id: 's', song_title: 'Old' }] as SetlistItem[]
+    const lines = withSongs(items, [{ id: 's', title: 'New', bpm: 100 } as Song])
+    expect(lines.map((l) => l.song_title)).toEqual(['New', 'Break', 'New'])
+    expect(lines[0].bpm).toBe(100)
+    expect(numbers(lines)).toEqual([1, null, 2])
+  })
+
+  it('embeds only Google files, and links only to the web', () => {
+    expect(googlePreview('https://drive.google.com/file/d/a-B_1/view?usp=sharing')).toBe('https://drive.google.com/file/d/a-B_1/preview')
+    expect(googlePreview('https://drive.google.com/open?usp=x&id=abc')).toBe('https://drive.google.com/file/d/abc/preview')
+    expect(googlePreview('https://docs.google.com/document/d/abc/edit#heading=1')).toBe('https://docs.google.com/document/d/abc/preview')
+    expect(googlePreview('https://drive.google.com.evil.test/file/d/abc')).toBeNull()
+    expect(webLink('javascript:alert(1)')).toBeNull()
+    expect(webLink('https://x.test/a.mp3')).toBe('https://x.test/a.mp3')
+  })
 })

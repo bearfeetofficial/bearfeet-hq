@@ -21,7 +21,7 @@ createRoot(document.getElementById('root')!).render(
       <HashRouter>
         <App authError={authError} />
       </HashRouter>
-      <Toaster
+      <Toaster containerClassName="print:hidden"
         position="top-center"
         toastOptions={{ style: { background: '#2a2a33', color: '#f0ede8' }, error: { duration: 6000 } }}
       />

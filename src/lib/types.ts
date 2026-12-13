@@ -9,6 +9,7 @@ export interface BandSettings {
   min_players: number
   reply_notes: string | null
   wedding_reply: string | null
+  event_reply: string | null
 }
 
 export interface Member {
@@ -63,6 +64,7 @@ export interface Inquiry {
   last_sent_at: string | null
   last_received_at: string | null
   settled_at: string | null
+  created_at: string
   notes: string | null
 }
 
@@ -103,6 +105,7 @@ export interface Rsvp {
   rsvp_token: string
   calendar_status: CalendarStatus
   response: RsvpResponse
+  responded_at: string | null
   comment: string | null
 }
 
@@ -126,10 +129,26 @@ export interface Setlist {
   notes: string | null
 }
 
+export interface Song {
+  id: string
+  title: string
+  artist: string | null
+  musical_key: string | null
+  bpm: number | null
+  duration_seconds: number | null
+  structure: string | null
+  lyrics: string | null
+  audio_url: string | null
+  doc_url: string | null
+  notes: string | null
+}
+
+/** The song's own values win over the copies here, see utils/setlist. */
 export interface SetlistItem {
   id: string
   setlist_id: string
   position: number
+  song_id: string | null
   song_title: string
   musical_key: string | null
   bpm: number | null

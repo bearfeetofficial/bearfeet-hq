@@ -30,7 +30,7 @@ export function pollMailto(inquiry: Inquiry, rsvps: Rsvp[], members: Member[]): 
 }
 
 /** The standard reply, for when the AI isn't set up or isn't wanted. */
-export function replyText(kind: 'accept' | 'decline', inquiry: Inquiry, bandName: string, language: Language): string {
+export function replyText(kind: 'info' | 'accept' | 'decline', inquiry: Inquiry, bandName: string, language: Language): string {
   const name = inquiry.sender_name.includes('@') ? '' : ` ${inquiry.sender_name.split(' ')[0]}`
   const when = new Intl.DateTimeFormat({ nl: 'nl-BE', en: 'en-GB', fr: 'fr-BE' }[language], { dateStyle: 'full' }).format(new Date(`${inquiry.proposed_date}T12:00`))
   const time = timeRange(inquiry.start_time, inquiry.end_time)
@@ -40,6 +40,11 @@ export function replyText(kind: 'accept' | 'decline', inquiry: Inquiry, bandName
   const text = {
     nl: {
       hello: `Dag${name},`,
+      info: [
+        `Bedankt voor je aanvraag voor ${when}!`,
+        'We vragen nu na wie van de band er die dag bij kan zijn. Zodra we dat weten, laten we je iets weten.',
+        ...(fee ? [] : ['Kan je ons intussen laten weten welk budget je in gedachten hebt?']),
+      ],
       accept: [
         `Bedankt voor je aanvraag! We bevestigen met plezier dat ${bandName} kan spelen op ${when}${venue ? ` in ${venue}` : ''}${hours}.`,
         fee ? `Zoals afgesproken bedraagt de gage ${fee}.` : 'Kan je ons laten weten welk budget je in gedachten hebt?',
@@ -53,6 +58,11 @@ export function replyText(kind: 'accept' | 'decline', inquiry: Inquiry, bandName
     },
     en: {
       hello: `Hi${name},`,
+      info: [
+        `Thank you for your request for ${when}!`,
+        'We are checking who in the band is available that day, and will get back to you as soon as we know.',
+        ...(fee ? [] : ['In the meantime, could you let us know what budget you have in mind?']),
+      ],
       accept: [
         `Thank you for your request! We are happy to confirm that ${bandName} is available to play on ${when}${venue ? ` at ${venue}` : ''}${hours}.`,
         fee ? `As discussed, the fee is ${fee}.` : 'Could you let us know what budget you have in mind?',
@@ -66,6 +76,11 @@ export function replyText(kind: 'accept' | 'decline', inquiry: Inquiry, bandName
     },
     fr: {
       hello: `Bonjour${name},`,
+      info: [
+        `Merci pour votre demande pour le ${when} !`,
+        'Nous vérifions qui du groupe est disponible ce jour-là et revenons vers vous dès que possible.',
+        ...(fee ? [] : ['En attendant, pourriez-vous nous indiquer le budget que vous avez en tête ?']),
+      ],
       accept: [
         `Merci pour votre demande ! Nous avons le plaisir de vous confirmer que ${bandName} peut jouer le ${when}${venue ? ` (${venue})` : ''}${hours}.`,
         fee ? `Comme convenu, le cachet est de ${fee}.` : 'Pourriez-vous nous indiquer le budget que vous avez en tête ?',
@@ -81,8 +96,8 @@ export function replyText(kind: 'accept' | 'decline', inquiry: Inquiry, bandName
   return [text.hello, ...text[kind], `${text.bye}\n${bandName}`].join('\n\n')
 }
 
-/** The band's own wedding email, with the couple's name and date filled in. */
-export function weddingText(template: string, inquiry: Inquiry, language: Language): string {
+/** The band's own standard email, with the name and date filled in. */
+export function standardText(template: string, inquiry: Inquiry, language: Language): string {
   const name = inquiry.sender_name.includes('@') ? '' : inquiry.sender_name.split(' ')[0]
   const date = new Intl.DateTimeFormat({ nl: 'nl-BE', en: 'en-GB', fr: 'fr-BE' }[language], { dateStyle: 'full' }).format(new Date(`${inquiry.proposed_date}T12:00`))
   return template.replace(/ ?\{name\}/gi, (m) => name && (m.startsWith(' ') ? ` ${name}` : name)).replace(/\{date\}/gi, () => date)
