@@ -9,6 +9,9 @@ export type Extracted = Partial<
   >
 >
 
+/** What an old conversation led to. */
+export type Outcome = 'agreed' | 'not_agreed' | 'not_a_gig'
+
 const text = (v: unknown) => (typeof v === 'string' && v.trim() && !/^(null|unknown|n\/a)$/i.test(v.trim()) ? v.trim() : undefined)
 const matching = (v: unknown, pattern: RegExp) => (typeof v === 'string' && pattern.test(v) ? v : undefined)
 const amount = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined)
@@ -19,7 +22,7 @@ function realDate(v: unknown) {
 }
 
 /** The AI's answer is a guess from outside text: keep only values the database accepts. */
-export function cleanExtraction(raw: Record<string, unknown>): { isRequest: boolean; fields: Extracted } {
+export function cleanExtraction(raw: Record<string, unknown>): { isRequest: boolean; outcome: Outcome; fields: Extracted } {
   const size = amount(raw.audience_size)
   const all: Extracted = {
     sender_name: text(raw.organizer_name),
@@ -40,6 +43,7 @@ export function cleanExtraction(raw: Record<string, unknown>): { isRequest: bool
   }
   return {
     isRequest: raw.is_gig_request === true,
+    outcome: (matching(raw.outcome, /^(agreed|not_agreed)$/) as Outcome | undefined) ?? 'not_a_gig',
     fields: Object.fromEntries(Object.entries(all).filter(([, v]) => v !== undefined)) as Extracted,
   }
 }

@@ -1,7 +1,18 @@
 import { callFunction } from './supabase'
+import { cleanContacts, inParts, unique, type Contact } from '../utils/contacts'
 import { cleanExtraction } from '../utils/extraction'
 
-/** Lets the AI read a message and return the gig details in it. */
-export async function readMessage(message: { text: string; sent_on: string; from?: string; subject?: string }) {
-  return cleanExtraction(await callFunction<Record<string, unknown>>('extract', message, 'The AI email reader is not set up yet (see the README)'))
+const ask = (body: Record<string, unknown>) =>
+  callFunction<Record<string, unknown>>('extract', body, 'The AI email reader is not set up yet (see the README)')
+
+/** Lets the AI read a message, or a whole past conversation, and return the gig details in it. */
+export async function readMessage(message: { text: string; sent_on: string; from?: string; subject?: string; kind?: 'past_gig' }) {
+  return cleanExtraction(await ask(message))
+}
+
+/** Lets the AI sort out a contact list that isn't a neat table. */
+export async function readContacts(list: string): Promise<Contact[]> {
+  const found: Contact[] = []
+  for (const part of inParts(list)) found.push(...cleanContacts((await ask({ kind: 'contacts', text: part })).contacts, part))
+  return unique(found)
 }

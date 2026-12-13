@@ -4,7 +4,8 @@ import { parseInquiry } from '../src/utils/inquiryParser'
 import { detectLanguage } from '../src/utils/language'
 import { judgeLineup } from '../src/utils/lineup'
 import { replyText } from '../src/utils/messageTemplates'
-import { bookerHistory, worthContacting } from '../src/utils/bookers'
+import { bookerHistory, notPlayedYet, worthContacting } from '../src/utils/bookers'
+import { cleanContacts, contactsFromTable, inParts } from '../src/utils/contacts'
 import { cleanExtraction } from '../src/utils/extraction'
 import type { Booker, Gig, Inquiry, Member, Rsvp, RsvpResponse } from '../src/lib/types'
 
@@ -107,12 +108,52 @@ describe('bookers', () => {
   })
 })
 
+it('lists places without a gig, never contacted first', () => {
+  const b = (id: string, last_contacted_at: string | null = null, no_contact = false) => ({ id, last_contacted_at, no_contact }) as Booker
+  const gigs = [{ booker_id: 'played', status: 'completed' }, { booker_id: 'cancelled', status: 'cancelled' }] as Gig[]
+  expect(notPlayedYet([b('called', '2026-01-01'), b('played'), b('cancelled'), b('stop', null, true)], gigs).map((x) => x.id)).toEqual(['cancelled', 'called'])
+})
+
+describe('contact lists', () => {
+  it('reads a Dutch spreadsheet and keeps unknown columns', () => {
+    const [a, b, ...rest] = contactsFromTable('Naam zaal\tContactpersoon\tE-mail\tGSM\tStad\tCapaciteit\nDe Roma\tAn Peeters\tAn@Roma.be\t0470 1\tAntwerpen\t300\nCafé X\t\t\t\tGent\t\n\t\t\t\t\t')!
+    expect(a).toEqual({ name: 'An Peeters', organization: 'De Roma', email: 'an@roma.be', phone: '0470 1', address: 'Antwerpen', website: null, notes: 'Capaciteit: 300' })
+    expect(b).toMatchObject({ name: null, organization: 'Café X', email: null, address: 'Gent' })
+    expect(rest).toEqual([])
+  })
+
+  it('reads CSV with quotes, and a Google Contacts export', () => {
+    expect(contactsFromTable('Organisatie;Email;Opmerkingen\r\n"Zaal; Noord";a@x.be;"zegt ""bel""\nin mei"')).toMatchObject([{ organization: 'Zaal; Noord', email: 'a@x.be', notes: 'zegt "bel"\nin mei' }])
+    const google = contactsFromTable('First Name,Last Name,Organization Name,Notes,E-mail 1 - Label,E-mail 1 - Value,Phone 1 - Label,Phone 1 - Value\nAn,Maes,Cultuur,,* Work,an@x.be,Mobile,0470')!
+    expect(google).toEqual([{ name: 'An Maes', organization: 'Cultuur', email: 'an@x.be', phone: '0470', website: null, address: null, notes: null }])
+  })
+
+  it('leaves anything else to the AI', () => {
+    expect(contactsFromTable('De Roma, An, an@roma.be\nCafé X, Jan, jan@x.be')).toBeNull()
+    expect(contactsFromTable('Festivals:\n- Dranouter, info@x.be')).toBeNull()
+  })
+
+  it('drops addresses and numbers the AI made up, and doubles', () => {
+    const source = 'An an@roma.be 0470/12 34 56, Jan'
+    const found = cleanContacts([{ name: 'An', email: 'AN@roma.be', phone: '+32 470 12 34 56' }, { name: 'An', email: 'an@roma.be' }, { name: 'Jan', email: 'jan@roma.be', phone: '0499 99 99 99' }, null, {}], source)
+    expect(found).toMatchObject([{ name: 'An', email: 'an@roma.be', phone: '+32 470 12 34 56' }, { name: 'Jan', email: null, phone: null }])
+    expect(cleanContacts('nope', source)).toEqual([])
+  })
+
+  it('cuts long lists between lines without losing any', () => {
+    const list = Array.from({ length: 300 }, (_, i) => `Zaal ${i}, info${i}@example.test`).join('\n')
+    const parts = inParts(list)
+    expect(parts.length).toBeGreaterThan(1)
+    expect(parts.join('').trim()).toBe(list)
+  })
+})
+
 describe('AI extraction', () => {
   it('keeps good values and drops what the database would refuse', () => {
     expect(cleanExtraction({
       is_gig_request: true, organizer_name: ' Sofie ', organizer_email: 'not an address', phone: 'unknown', date: '2027-02-31', start_time: '8pm', end_time: '22:30',
       fee: 750.5, audience_size: 79.6, gig_size: 'unknown', pa: 'venue', details: null, venue_name: 42,
-    })).toEqual({ isRequest: true, fields: { sender_name: 'Sofie', end_time: '22:30', offered_fee: 750.5, audience_size: 80, bring_pa: false } })
+    })).toEqual({ isRequest: true, outcome: 'not_a_gig', fields: { sender_name: 'Sofie', end_time: '22:30', offered_fee: 750.5, audience_size: 80, bring_pa: false } })
     expect(cleanExtraction({}).isRequest).toBe(false)
   })
 })

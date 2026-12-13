@@ -124,7 +124,10 @@ async function handle(req, url, body) {
     return { km: Math.hypot(dx, (body.to.lat - body.from.lat) * rad) * 6371 * 1.25 }
   }
   if (p === '/functions/v1/extract') {
-    // Example answer: the local version has no AI
+    // Example answers: the local version has no AI
+    if (body.kind === 'contacts') {
+      return { contacts: body.text.split('\n').filter((l) => l.trim()).map((l) => ({ organization: l.split(/[,:]/)[0], email: l.match(/\S+@\S+/)?.[0] ?? null, notes: l })) }
+    }
     return {
       is_gig_request: true, organizer_name: 'Sofie Maes', organizer_email: 'sofie@example.test', phone: '0470 00 00 00', organization: 'VZW Voorbeeld',
       date: '2027-06-12', start_time: '20:00', end_time: null, venue_name: 'De Schuur', venue_address: 'Dorpsstraat 1, Gent', fee: 750,

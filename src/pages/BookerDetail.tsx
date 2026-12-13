@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Copy, Mail } from 'lucide-react'
+import { Copy, Mail, Phone } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useNavigate, useParams } from 'react-router-dom'
 import { InquiryBadge } from '../components/inquiry'
@@ -40,7 +40,7 @@ export default function BookerDetail() {
         <div className="card"><dt>Total played</dt><dd>{euro(total)}</dd></div>
       </dl>
       {!booker.no_contact && (
-        <ContactAgain booker={booker} bandName={settings.band_name} lastGig={history.played[0]}
+        <ContactAgain booker={booker} bandName={settings.band_name} lastGig={history.played[0]} knowsUs={gigs.data.length + inquiries.data.length > 0}
           detected={detectLanguage(inquiries.data.findLast((i) => i.raw_snippet)?.raw_snippet ?? null)} />
       )}
       <Section title="History">
@@ -60,14 +60,14 @@ export default function BookerDetail() {
   )
 }
 
-function ContactAgain({ booker, bandName, lastGig, detected }: { booker: Booker; bandName: string; lastGig?: Gig; detected: Language }) {
+function ContactAgain({ booker, bandName, lastGig, knowsUs, detected }: { booker: Booker; bandName: string; lastGig?: Gig; knowsUs: boolean; detected: Language }) {
   const { run, busy } = useRun()
   const [language, setLanguage] = useState<Language>(detected)
   const [edited, setEdited] = useState<string | null>(null)
-  const message = contactAgainText(booker, bandName, language, lastGig)
+  const message = contactAgainText(booker, bandName, language, lastGig, knowsUs)
   const text = edited ?? message.body
   return (
-    <Section title="Contact again" action={booker.last_contacted_at && <span className="text-sm text-bear-muted">Last marked {shortDate(booker.last_contacted_at)}</span>}>
+    <Section title={knowsUs ? 'Contact again' : 'Get in touch'} action={booker.last_contacted_at && <span className="text-sm text-bear-muted">Last marked {shortDate(booker.last_contacted_at)}</span>}>
       <div className="mb-4 max-w-40">
         <Select label="Language" value={language} onChange={(v) => {
           setLanguage(v as Language)
@@ -80,7 +80,8 @@ function ContactAgain({ booker, bandName, lastGig, detected }: { booker: Booker;
       </div>
       <TextArea label="Message" rows={9} value={text} onChange={setEdited} />
       <div className="mt-3 flex flex-wrap gap-2">
-        <a className="btn-primary" href={`mailto:${encodeURIComponent(booker.email)}?subject=${encodeURIComponent(message.subject)}&body=${encodeURIComponent(text)}`}><Mail size={16} aria-hidden /> Open in email</a>
+        {booker.email && <a className="btn-primary" href={`mailto:${encodeURIComponent(booker.email)}?subject=${encodeURIComponent(message.subject)}&body=${encodeURIComponent(text)}`}><Mail size={16} aria-hidden /> Open in email</a>}
+        {booker.phone && <a className="btn-plain" href={`tel:${booker.phone.split('/')[0].replace(/[^+\d]/g, '')}`}><Phone size={16} aria-hidden /> Call</a>}
         <button className="btn-plain" onClick={() => navigator.clipboard.writeText(text).then(() => toast.success('Copied'), () => toast.error('Your browser blocked copying. Select the text and copy it yourself.'))}><Copy size={16} aria-hidden /> Copy</button>
         <button className="btn-plain" disabled={busy} onClick={() => run(() => db.update<Booker>('bookers', booker.id, { last_contacted_at: today() }), 'Marked as contacted today')}>Mark as contacted</button>
       </div>
@@ -97,13 +98,16 @@ function Profile({ booker }: { booker: Booker }) {
     <Section title="Profile">
       <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => {
         e.preventDefault()
-        const { name, email, phone, organization, notes, no_contact } = b
-        run(() => db.update<Booker>('bookers', booker.id, { name, email: email.trim().toLowerCase(), phone, organization, notes, no_contact }), 'Saved')
+        const { name, phone, organization, website, address, notes, no_contact } = b
+        const email = b.email?.trim().toLowerCase() || null
+        run(() => db.update<Booker>('bookers', booker.id, { name, email, phone, organization, website, address, notes, no_contact }), 'Saved')
       }}>
         <Field label="Name" required value={b.name} onChange={(v) => setB({ ...b, name: v })} />
         <Field label="Organization" value={b.organization} onChange={set('organization')} />
-        <Field label="Email" type="email" required value={b.email} onChange={(v) => setB({ ...b, email: v })} />
+        <Field label="Email" type="email" value={b.email} onChange={set('email')} />
         <Field label="Phone" type="tel" value={b.phone} onChange={set('phone')} />
+        <Field label="Website" value={b.website} onChange={set('website')} />
+        <Field label="Address" value={b.address} onChange={set('address')} />
         <div className="sm:col-span-2">
           <TextArea label="Notes" value={b.notes} onChange={set('notes')} placeholder="Nice people, pays on time, wants a band every summer…" />
         </div>

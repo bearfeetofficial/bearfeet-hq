@@ -62,6 +62,9 @@ Google. The app asks Google not to store them. Names, addresses and IBANs of ban
 name of the admin who signs the reply. "Scan my inbox" sends every email that matches the search under
 Settings to the AI, at most 20 per click, and never the same one twice once it is sorted out.
 
+Under Bookers > Add bookers, "Scan old emails" does the same for whole conversations you wrote in, to find
+past gigs. A pasted contact list with column names is read in the browser; any other list goes to the AI.
+
 ### 4. Gmail and Calendar
 
 1. console.cloud.google.com: create a project, enable the **Gmail API** and **Google Calendar API**.

@@ -1,10 +1,12 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { BATCH } from '../src/lib/gmailApi'
 import { scanInbox } from '../src/lib/inquiries'
+import { addPastGig, scanPastGigs } from '../src/lib/pastGigs'
+import type { BandSettings } from '../src/lib/types'
 
-const fake = vi.hoisted(() => ({ googleFetch: vi.fn(), callFunction: vi.fn(), list: vi.fn(), upsert: vi.fn() }))
+const fake = vi.hoisted(() => ({ googleFetch: vi.fn(), callFunction: vi.fn(), list: vi.fn(), upsert: vi.fn(), insert: vi.fn(), rpc: vi.fn() }))
 vi.mock('../src/lib/googleAuth', () => ({ googleFetch: fake.googleFetch, GoogleError: Error }))
-vi.mock('../src/lib/supabase', () => ({ callFunction: fake.callFunction, db: { list: fake.list, upsert: fake.upsert } }))
+vi.mock('../src/lib/supabase', () => ({ callFunction: fake.callFunction, db: { list: fake.list, upsert: fake.upsert, insert: fake.insert, rpc: fake.rpc } }))
 
 const b64 = (s: string) => Buffer.from(s).toString('base64url')
 const message = (thread: string, text: string, labelIds: string[] = ['INBOX']) => ({
@@ -34,7 +36,7 @@ it('keeps gig requests, remembers the rest, and skips what was seen before', asy
   // The address from the form wins over noreply, and "no price" wins over a rough guess
   expect(r.requests[0]).toMatchObject({ sender_email: 'sofie@x.be', proposed_date: '2027-06-05', offered_fee: null, raw_snippet: 'gig1 on 5 June 2027 for €500' })
   expect(r).toMatchObject({ other: 1, more: false, aiError: null })
-  expect(fake.upsert).toHaveBeenCalledWith('scanned_emails', [{ gmail_thread_id: 'news1' }], 'gmail_thread_id')
+  expect(fake.upsert).toHaveBeenCalledWith('scanned_emails', [{ gmail_thread_id: 'news1', scan: 'inbox' }], 'gmail_thread_id,scan')
 })
 
 it('reads one batch at a time, also past pages that were seen before', async () => {
@@ -54,5 +56,37 @@ it('falls back to simple rules when the AI is unavailable, without hiding any em
   expect(r.requests).toHaveLength(12)
   expect(r.requests[0]).toMatchObject({ offered_fee: 500, proposed_date: '2027-06-05' })
   expect(fake.callFunction.mock.calls.length).toBeLessThanOrEqual(4)
+  expect(fake.upsert).not.toHaveBeenCalled()
+})
+
+it('finds past gigs in whole conversations and turns them into a gig and a booker', async () => {
+  inbox = ['gig', 'declined', 'news']
+  fake.googleFetch.mockImplementation(async (url: string) => {
+    const thread = url.match(/threads\/([^?]+)/)?.[1]
+    if (!thread) return { messages: inbox.map((threadId) => ({ threadId })) }
+    return { messages: [message(thread, 'Komen jullie spelen?'), message(thread, 'Graag!\n> Komen jullie spelen?', ['SENT']), message(thread, 'concept', ['DRAFT'])] }
+  })
+  fake.callFunction.mockImplementation(async (_: string, m: { subject: string }) => ({
+    outcome: { gig: 'agreed', declined: 'not_agreed' }[m.subject] ?? 'not_a_gig', organizer_name: 'Sofie', date: '2024-06-05', fee: 500, venue_name: 'De Zaal', organization: 'VZW',
+  }))
+  const r = await scanPastGigs(5, [])
+  expect(r.found.map((p) => [p.thread_id, p.agreed, p.name, p.email])).toEqual([['gig', true, 'Sofie', 'noreply@site.test'], ['declined', false, 'Sofie', 'noreply@site.test']])
+  // Each message once, without quotes or drafts
+  expect(r.found[0].text).toBe('--- 2026-12-01, Web Form <noreply@site.test>:\nKomen jullie spelen?\n\n--- 2026-12-01, the band:\nGraag!')
+  expect(fake.upsert).toHaveBeenCalledWith('scanned_emails', [{ gmail_thread_id: 'news', scan: 'past' }], 'gmail_thread_id,scan')
+
+  const settings = { default_km_rate: 0.3, default_band_cut_pct: 0 } as BandSettings
+  await addPastGig(r.found[0], settings)
+  expect(fake.rpc).toHaveBeenCalledWith('import_bookers', { p_contacts: [expect.objectContaining({ name: 'Sofie', organization: 'VZW' })] })
+  expect(fake.insert).toHaveBeenCalledWith('gigs', expect.objectContaining({ title: 'De Zaal', gig_date: '2024-06-05', gross_fee: 500, status: 'completed' }))
+  await addPastGig(r.found[1], settings)
+  expect(fake.rpc).toHaveBeenCalledTimes(2)
+  expect(fake.insert).toHaveBeenCalledTimes(1)
+})
+
+it('keeps unread conversations for later when the AI stops', async () => {
+  inbox = ['gig1', 'gig2']
+  fake.callFunction.mockRejectedValue(new Error('No credit'))
+  expect(await scanPastGigs(0, [])).toMatchObject({ found: [], other: 0, more: true, aiError: 'No credit' })
   expect(fake.upsert).not.toHaveBeenCalled()
 })

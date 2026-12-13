@@ -15,12 +15,17 @@ export async function updateCalendars(inquiry: Inquiry, members: Member[]) {
   )
 }
 
+type Scan = 'inbox' | 'past'
+type ScannedEmail = { gmail_thread_id: string; scan: Scan }
+
 /** Remembers emails that are dealt with, so the next scan skips them. */
-export function markScanned(threadIds: string[]) {
+export function markScanned(threadIds: string[], scan: Scan = 'inbox') {
   return threadIds.length
-    ? db.upsert<{ gmail_thread_id: string }>('scanned_emails', threadIds.map((gmail_thread_id) => ({ gmail_thread_id })), 'gmail_thread_id')
+    ? db.upsert<ScannedEmail>('scanned_emails', threadIds.map((gmail_thread_id) => ({ gmail_thread_id, scan })), 'gmail_thread_id,scan')
     : Promise.resolve(null)
 }
+
+export const scannedThreads = async (scan: Scan) => (await db.list<ScannedEmail>('scanned_emails', { scan })).map((s) => s.gmail_thread_id)
 
 export interface ScanResult {
   requests: InquiryCandidate[]
@@ -31,8 +36,7 @@ export interface ScanResult {
 
 /** Reads the next batch of emails and keeps the gig requests, with the details filled in by the AI. */
 export async function scanInbox(query: string, skip: string[]): Promise<ScanResult> {
-  const scanned = await db.list<{ gmail_thread_id: string }>('scanned_emails')
-  const { candidates, more } = await findInquiries(query, new Set([...skip, ...scanned.map((s) => s.gmail_thread_id)]))
+  const { candidates, more } = await findInquiries(query, new Set([...skip, ...(await scannedThreads('inbox'))]))
   const result: ScanResult = { requests: [], other: 0, more, aiError: null }
   const unrelated: string[] = []
   const queue = [...candidates.entries()]

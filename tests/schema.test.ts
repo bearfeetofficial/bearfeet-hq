@@ -122,6 +122,24 @@ describe('bookers', () => {
     expect(gig.booker_id).not.toBeNull()
   })
 
+  it('imports contacts once, without touching what is on a profile', async () => {
+    await q(MEMBER, `update bookers set phone = '1' where email = 'org@test.dev'`)
+    const list = JSON.stringify([
+      { name: 'Other name', email: ' ORG@test.dev', phone: '2', website: 'org.be' },
+      { organization: 'De Roma', phone: '03' }, { organization: 'de roma', address: 'Borgerhout' },
+      { name: 'Jan', organization: 'A' }, { name: 'Jan', organization: 'B' }, { notes: 'nobody' }, { email: 'only@x.be' },
+    ])
+    expect(await q(MEMBER, 'select import_bookers($1) as n', [list])).toEqual([{ n: 4 }])
+    expect(await q(MEMBER, 'select import_bookers($1) as n', [list])).toEqual([{ n: 0 }])
+    expect(await q(MEMBER, `select name, email, phone, website, address from bookers where name in ('Org', 'De Roma', 'only@x.be') order by lower(name)`)).toEqual([
+      { name: 'De Roma', email: null, phone: '03', website: null, address: 'Borgerhout' },
+      { name: 'only@x.be', email: 'only@x.be', phone: null, website: null, address: null },
+      { name: 'Org', email: 'org@test.dev', phone: '1', website: 'org.be', address: null },
+    ])
+    await expect(q(STRANGER, 'select import_bookers($1)', [list])).rejects.toThrow(/row-level security/)
+    await expect(q(null, 'select import_bookers($1)', [list])).rejects.toThrow(/permission denied/)
+  })
+
   it('leaves the logistics empty when nothing is known', async () => {
     await q(MEMBER, 'select confirm_inquiry((select id from gig_inquiries))')
     expect(await q(MEMBER, 'select logistics_notes from gigs')).toEqual([{ logistics_notes: null }])

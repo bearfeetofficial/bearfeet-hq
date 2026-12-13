@@ -26,8 +26,8 @@ export type InquiryCandidate = Omit<Inquiry, 'id' | 'status' | 'reply_draft_id' 
 /** How many emails one click reads, to keep it quick and the AI bill predictable. */
 export const BATCH = 20
 
-/** The next emails matching the query that the app hasn't seen, with whatever simple rules could read. */
-export async function findInquiries(query: string, seenThreads: Set<string>): Promise<{ candidates: InquiryCandidate[]; more: boolean }> {
+/** The next conversations matching the query that the app hasn't seen, newest first. */
+async function nextThreads(query: string, seenThreads: Set<string>): Promise<{ threads: GmailMessage[][]; more: boolean }> {
   const fresh = new Set<string>()
   let pageToken: string | undefined
   do {
@@ -40,21 +40,70 @@ export async function findInquiries(query: string, seenThreads: Set<string>): Pr
   const threads = await Promise.all(
     [...fresh].slice(0, BATCH).map((id) => googleFetch<{ messages: GmailMessage[] }>(`${API}/threads/${id}?format=full`)),
   )
+  return { threads: threads.map((t) => t.messages.filter((m) => !m.labelIds?.includes('DRAFT'))), more: fresh.size > BATCH }
+}
+
+const isOwn = (m: GmailMessage) => Boolean(m.labelIds?.includes('SENT'))
+const senderOf = (m: GmailMessage) => parseSender(header(m.payload, 'Reply-To') || header(m.payload, 'From'))
+const sentOn = (m: GmailMessage) => new Date(Number(m.internalDate)).toISOString().slice(0, 10)
+
+/** New emails, with whatever simple rules could read. */
+export async function findInquiries(query: string, seenThreads: Set<string>): Promise<{ candidates: InquiryCandidate[]; more: boolean }> {
+  const { threads, more } = await nextThreads(query, seenThreads)
   // The request is the first message that isn't your own
-  const requests = threads.flatMap((t) => t.messages.find((m) => !m.labelIds?.some((l) => l === 'SENT' || l === 'DRAFT')) ?? [])
-  return { candidates: requests.map(toCandidate), more: fresh.size > BATCH }
+  return { candidates: threads.flatMap((messages) => messages.find((m) => !isOwn(m)) ?? []).map(toCandidate), more }
+}
+
+export interface Conversation {
+  thread_id: string
+  subject: string
+  sender: { name: string; email: string }
+  sent_on: string
+  text: string
+}
+
+/** Whole conversations with someone else, for finding out what came of them. */
+export async function findConversations(query: string, seenThreads: Set<string>): Promise<{ conversations: Conversation[]; skipped: string[]; more: boolean }> {
+  const { threads, more } = await nextThreads(query, seenThreads)
+  const conversations: Conversation[] = []
+  const skipped: string[] = []
+  for (const messages of threads) {
+    if (!messages.length) continue
+    const other = messages.find((m) => !isOwn(m))
+    // You wrote first and nobody answered: the recipient is still the contact
+    const sender = other ? senderOf(other) : parseSender(header(messages[0].payload, 'To').split(/,(?=[^"]*(?:"[^"]*"[^"]*)*$)/)[0])
+    const text = conversationText(messages)
+    if (!text || !sender.email.includes('@')) skipped.push(messages[0].threadId)
+    else conversations.push({ thread_id: messages[0].threadId, subject: header(messages[0].payload, 'Subject'), sender, sent_on: sentOn(messages[0]), text })
+  }
+  return { conversations, skipped, more }
+}
+
+/** The messages in order, without the older text each reply quotes, short enough for the AI. */
+function conversationText(messages: GmailMessage[]): string {
+  const seen = new Set<string>()
+  const parts = messages.flatMap((m) => {
+    const lines = messageText(m.payload).split(/\r?\n/).map((l) => l.replace(/^[\s>]+/, '').trim())
+    const fresh = lines.filter((l) => l && !seen.has(l))
+    fresh.forEach((l) => seen.add(l))
+    const from = isOwn(m) ? 'the band' : `${senderOf(m).name} <${senderOf(m).email}>`
+    return fresh.length ? [`--- ${sentOn(m)}, ${from}:\n${fresh.join('\n').slice(0, 2500)}`] : []
+  })
+  const all = parts.join('\n\n')
+  // The start says who and what, the end what was agreed
+  return all.length <= 11000 ? all : `${all.slice(0, 5000)}\n\n[...]\n\n${all.slice(-5900)}`
 }
 
 function toCandidate(message: GmailMessage): InquiryCandidate {
   const subject = header(message.payload, 'Subject')
   const body = messageText(message.payload)
-  const from = parseSender(header(message.payload, 'Reply-To') || header(message.payload, 'From'))
+  const from = senderOf(message)
   const sent = new Date(Number(message.internalDate))
   const parsed = parseInquiry(`${subject}\n${body}`, sent)
   return {
     gmail_thread_id: message.threadId,
     gmail_message_id: message.id,
-    sent_on: sent.toISOString().slice(0, 10),
+    sent_on: sentOn(message),
     sender_name: from.name,
     sender_email: from.email,
     sender_phone: null,

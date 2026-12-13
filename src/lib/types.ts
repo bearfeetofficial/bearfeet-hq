@@ -58,7 +58,9 @@ export interface Inquiry {
 export interface Booker {
   id: string
   name: string
-  email: string
+  email: string | null
+  website: string | null
+  address: string | null
   phone: string | null
   organization: string | null
   notes: string | null
