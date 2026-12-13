@@ -13,7 +13,7 @@ export default function Settings() {
   const members = useMembers()
   const settings = useSettings()
   const [open, setOpen] = useState<string | null>(null) // member id, or 'new'
-  if (members.isPending || !settings) return <Loading />
+  if (members.isPending || (me.is_admin && !settings)) return <Loading />
   const close = () => setOpen(null)
   return (
     <>
@@ -45,7 +45,7 @@ export default function Settings() {
           ))}
         </ul>
       </Section>
-      {me.is_admin && <BandForm settings={settings} />}
+      {settings && <BandForm settings={settings} />}
       {me.is_admin && <WeddingFileForm />}
       <PasswordForm />
     </>

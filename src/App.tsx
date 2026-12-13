@@ -13,6 +13,7 @@ import BookerDetail from './pages/BookerDetail'
 import Bookers from './pages/Bookers'
 import Dashboard from './pages/Dashboard'
 import GigDetail from './pages/GigDetail'
+import GigView from './pages/GigView'
 import GigsList from './pages/GigsList'
 import Inquiries from './pages/Inquiries'
 import InquiryDetail from './pages/InquiryDetail'
@@ -88,13 +89,18 @@ function PrivateApp({ authError }: { authError: string | null }) {
         <Routes>
           <Route element={<Layout />}>
             <Route index element={<Dashboard />} />
-            <Route path="inquiries" element={<Inquiries />} />
-            <Route path="inquiries/:id" element={<InquiryDetail />} />
+            {/* The database refuses these to members as well */}
+            {me.data.is_admin && (
+              <>
+                <Route path="inquiries" element={<Inquiries />} />
+                <Route path="inquiries/:id" element={<InquiryDetail />} />
+                <Route path="bookers" element={<Bookers />} />
+                <Route path="bookers/add" element={<AddBookers />} />
+                <Route path="bookers/:id" element={<BookerDetail />} />
+              </>
+            )}
             <Route path="gigs" element={<GigsList />} />
-            <Route path="gigs/:id" element={<GigDetail />} />
-            <Route path="bookers" element={<Bookers />} />
-            <Route path="bookers/add" element={<AddBookers />} />
-            <Route path="bookers/:id" element={<BookerDetail />} />
+            <Route path="gigs/:id" element={me.data.is_admin ? <GigDetail /> : <GigView />} />
             <Route path="rehearsals" element={<Rehearsals />} />
             <Route path="rehearsals/:id" element={<RehearsalDetail />} />
             <Route path="setlists" element={<Setlists />} />

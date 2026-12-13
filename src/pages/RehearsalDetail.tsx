@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { SetlistPicker } from '../components/SetlistPicker'
-import { Empty, Field, Loading, MapLink, PageHeader, Section, Select, TextArea } from '../components/ui'
+import { SetlistPicker, SetlistSongs } from '../components/SetlistPicker'
+import { Badge, Empty, Field, Loading, MapLink, PageHeader, Section, Select, TextArea, type Tone } from '../components/ui'
+import { useMe } from '../lib/auth'
 import { useMembers, useRows, useRun } from '../lib/hooks'
 import { db } from '../lib/supabase'
 import type { Attendance, Rehearsal } from '../lib/types'
@@ -9,11 +10,34 @@ import { longDate, timeRange } from '../utils/format'
 
 export default function RehearsalDetail() {
   const { id } = useParams()
+  const me = useMe()
   const rehearsals = useRows<Rehearsal>('rehearsals', { id: id! })
   if (rehearsals.isPending) return <Loading />
   const rehearsal = rehearsals.data?.[0]
   if (!rehearsal) return <Empty>This rehearsal doesn't exist (anymore).</Empty>
-  return <Editor key={id} rehearsal={rehearsal} />
+  return me.is_admin ? <Editor key={id} rehearsal={rehearsal} /> : <View rehearsal={rehearsal} />
+}
+
+function View({ rehearsal: r }: { rehearsal: Rehearsal }) {
+  return (
+    <>
+      <PageHeader title={r.title} back={{ to: '/rehearsals', label: 'Rehearsals' }} />
+      <div className="-mt-3 mb-5 text-bear-muted">
+        <p>{longDate(r.rehearsal_date)}, {timeRange(r.start_time, r.end_time)}</p>
+        <p>{r.location_name}</p>
+        <MapLink address={r.location_address} />
+      </div>
+      <Attendances rehearsalId={r.id} />
+      {r.rehearsal_plan && <Section title="Plan"><p className="whitespace-pre-wrap">{r.rehearsal_plan}</p></Section>}
+      {r.setlist_id && <Section title="Songs"><SetlistSongs id={r.setlist_id} /></Section>}
+    </>
+  )
+}
+
+const ATTENDANCE: Record<Attendance['status'], { label: string; tone: Tone }> = {
+  attending: { label: 'Attending', tone: 'green' },
+  late: { label: 'Late', tone: 'amber' },
+  absent: { label: 'Absent', tone: 'red' },
 }
 
 function Editor({ rehearsal }: { rehearsal: Rehearsal }) {
@@ -67,6 +91,7 @@ function Editor({ rehearsal }: { rehearsal: Rehearsal }) {
 
 /** Saved right away, so ticking "absent" doesn't depend on the Save button. */
 function Attendances({ rehearsalId }: { rehearsalId: string }) {
+  const me = useMe()
   const { run, busy } = useRun()
   const members = useMembers().data ?? []
   const attendance = useRows<Attendance>('rehearsal_attendance', { rehearsal_id: rehearsalId })
@@ -77,16 +102,18 @@ function Attendances({ rehearsalId }: { rehearsalId: string }) {
         {members.filter((m) => (m.is_active && !m.is_substitute) || statusOf(m.id)).map((m) => (
           <li key={m.id} className="grid grid-cols-[1fr_10rem] items-center gap-3">
             <span>{m.name}</span>
-            <Select label={`Attendance of ${m.name}`} hideLabel disabled={busy || attendance.isPending} value={statusOf(m.id)?.status ?? ''}
+            {me.is_admin || m.id === me.id ? <Select label={`Attendance of ${m.name}`} hideLabel disabled={busy || attendance.isPending} value={statusOf(m.id)?.status ?? ''}
               onChange={(status) => run(() => db.upsert<Attendance>('rehearsal_attendance', [{ rehearsal_id: rehearsalId, member_id: m.id, status: status as Attendance['status'] }], 'rehearsal_id,member_id'))}>
               <option value="" disabled>No answer yet</option>
-              <option value="attending">Attending</option>
-              <option value="late">Late</option>
-              <option value="absent">Absent</option>
-            </Select>
+              {Object.entries(ATTENDANCE).map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}
+            </Select> : <Answer status={statusOf(m.id)?.status} />}
           </li>
         ))}
       </ul>
     </Section>
   )
+}
+
+function Answer({ status }: { status?: Attendance['status'] }) {
+  return <span><Badge tone={status ? ATTENDANCE[status].tone : 'grey'}>{status ? ATTENDANCE[status].label : 'No answer yet'}</Badge></span>
 }

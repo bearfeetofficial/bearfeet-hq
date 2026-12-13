@@ -30,7 +30,7 @@ Google is off in this mode, and "Write with AI" returns an example text.
    confirmed email address, so turning it off would let people claim a bandmate's address.
 6. Copy `.env.example` into `.env.local` and fill in the project URL and the anon/publishable key.
 
-Supabase's built-in email sender only allows a few messages per hour. Before inviting the whole band,
+Supabase's built-in email sender only reaches people on the project's own team. Before inviting the band,
 connect your own SMTP sender under Authentication > Emails, or log in one by one and set passwords.
 
 Add the other members in the app under Settings. They log in with that same email address.
@@ -101,7 +101,9 @@ database rules decide who sees what. Never put the Supabase `service_role` key o
   answered. Answers that come in by chat or phone can be filled in on the request.
 - Songs live in one library (Setlists > Songs). Setlists show the library's current key and tempo. Recordings stay in Google
   Drive: whoever listens needs access to the file there.
-- Original emails are visible to admins only. Members see the details and notes taken from them.
+- Only admins see requests, emails, bookers and settings, and only they change gigs, payouts and rehearsals. The database
+  enforces this, not just the screens. Members answer for themselves, read gigs and rehearsals, and edit songs and setlists.
+- Members see the contact and logistics of a gig from its confirmation until a week after the date.
 - Substitutes only answer through their own link. They can't log in or see band data.
 - An availability link works for whoever has it, so it only ever shows that one request.
 - The calendar check looks from 3 hours before the start until the end (4 hours if unknown), or at the

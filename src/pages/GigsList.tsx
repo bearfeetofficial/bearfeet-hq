@@ -2,13 +2,15 @@ import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { Badge, Empty, Field, Loading, PageHeader, RowLink, Section } from '../components/ui'
+import { useMe } from '../lib/auth'
 import { useRows, useRun, useSettings } from '../lib/hooks'
 import { db } from '../lib/supabase'
-import type { Gig } from '../lib/types'
+import type { BandGig, Gig } from '../lib/types'
 import { shortDate, time, today } from '../utils/format'
 
 export default function GigsList() {
-  const gigs = useRows<Gig>('gigs', {}, 'gig_date')
+  const me = useMe()
+  const gigs = useRows<BandGig>(me.is_admin ? 'gigs' : 'band_gigs', {}, 'gig_date')
   const settings = useSettings()
   const navigate = useNavigate()
   const { run, busy } = useRun()
@@ -30,7 +32,7 @@ export default function GigsList() {
   const all = gigs.data ?? []
   const upcoming = all.filter((g) => g.gig_date >= today() && g.status === 'confirmed')
   const past = all.filter((g) => !upcoming.includes(g)).reverse()
-  const list = (items: Gig[]) => (
+  const list = (items: BandGig[]) => (
     <div className="grid gap-2">
       {items.map((g) => (
         <RowLink key={g.id} to={`/gigs/${g.id}`} title={g.title}
@@ -43,7 +45,7 @@ export default function GigsList() {
   return (
     <>
       <PageHeader title="Gigs">
-        <button className="btn-plain" onClick={() => setAdding(!adding)}><Plus size={18} aria-hidden /> Add gig</button>
+        {me.is_admin && <button className="btn-plain" onClick={() => setAdding(!adding)}><Plus size={18} aria-hidden /> Add gig</button>}
       </PageHeader>
       {adding && (
         <Section title="New gig">
@@ -54,7 +56,7 @@ export default function GigsList() {
           </form>
         </Section>
       )}
-      {upcoming.length ? list(upcoming) : <Empty>No upcoming gigs. Confirm a request or add one yourself.</Empty>}
+      {upcoming.length ? list(upcoming) : <Empty>No upcoming gigs.{me.is_admin && ' Confirm a request or add one yourself.'}</Empty>}
       {past.length > 0 && <><h2 className="mt-8 mb-3 font-semibold">Past and cancelled</h2>{list(past)}</>}
     </>
   )

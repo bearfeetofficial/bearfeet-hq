@@ -184,6 +184,17 @@ export interface Gig {
   status: 'confirmed' | 'completed' | 'cancelled'
 }
 
+/** The view members read: the contact and logistics are null unless the gig is active. */
+export type BandGig = Omit<Gig, 'inquiry_id' | 'booker_id' | 'venue_lat' | 'venue_lng'>
+
+/** An open request you were asked for. */
+export interface MyRequest {
+  token: string
+  response: RsvpResponse
+  proposed_date: string
+  venue_name: string | null
+}
+
 export interface GigPayout {
   id: string
   gig_id: string

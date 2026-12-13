@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { Empty, Field, Loading, PageHeader, RowLink, Section } from '../components/ui'
+import { useMe } from '../lib/auth'
 import { useRows, useRun } from '../lib/hooks'
 import { db } from '../lib/supabase'
 import type { Rehearsal } from '../lib/types'
@@ -9,6 +10,7 @@ import { shortDate, timeRange, today } from '../utils/format'
 
 export default function Rehearsals() {
   const rehearsals = useRows<Rehearsal>('rehearsals', {}, 'rehearsal_date')
+  const me = useMe()
   const navigate = useNavigate()
   const { run, busy } = useRun()
   const [adding, setAdding] = useState(false)
@@ -36,7 +38,7 @@ export default function Rehearsals() {
   return (
     <>
       <PageHeader title="Rehearsals">
-        <button className="btn-plain" onClick={open}><Plus size={18} aria-hidden /> Plan rehearsal</button>
+        {me.is_admin && <button className="btn-plain" onClick={open}><Plus size={18} aria-hidden /> Plan rehearsal</button>}
       </PageHeader>
       {adding && (
         <Section title="New rehearsal">

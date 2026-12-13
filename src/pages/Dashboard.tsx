@@ -1,23 +1,33 @@
+import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { CheckEmailButton } from '../components/inquiry'
-import { Badge, Empty, Loading, PageHeader, RowLink } from '../components/ui'
+import { Badge, Empty, Loading, PageHeader, RowLink, type Tone } from '../components/ui'
 import { useMe } from '../lib/auth'
 import { useMembers, useRows, useSettings } from '../lib/hooks'
 import { useMailbox } from '../lib/mailbox'
-import type { Gig, Inquiry, Rehearsal, Rsvp } from '../lib/types'
+import { db } from '../lib/supabase'
+import type { BandGig, Inquiry, MyRequest, Rehearsal, Rsvp, RsvpResponse } from '../lib/types'
 import { shortDate, time, today } from '../utils/format'
 import { nextStep } from '../utils/nextStep'
+
+const ANSWER: Record<RsvpResponse, { label: string; tone: Tone }> = {
+  pending: { label: 'Answer', tone: 'amber' },
+  available: { label: 'You said yes', tone: 'green' },
+  tentative: { label: 'You said maybe', tone: 'grey' },
+  unavailable: { label: 'You said no', tone: 'grey' },
+}
 
 export default function Dashboard() {
   const me = useMe()
   const { found } = useMailbox()
-  const gigs = useRows<Gig>('gigs', {}, 'gig_date')
+  const gigs = useRows<BandGig>(me.is_admin ? 'gigs' : 'band_gigs', {}, 'gig_date')
+  const asked = useQuery({ queryKey: ['my_requests'], queryFn: () => db.rpc<MyRequest[]>('my_requests') })
   const rehearsals = useRows<Rehearsal>('rehearsals', {}, 'rehearsal_date')
   const inquiries = useRows<Inquiry>('gig_inquiries', {}, 'proposed_date')
   const rsvps = useRows<Rsvp>('inquiry_rsvps')
   const members = useMembers()
   const settings = useSettings()
-  if (gigs.isPending || rehearsals.isPending || inquiries.isPending || rsvps.isPending || members.isPending || !settings) return <Loading />
+  if (gigs.isPending || rehearsals.isPending || inquiries.isPending || rsvps.isPending || members.isPending || asked.isPending || (me.is_admin && !settings)) return <Loading />
 
   const upcoming = [
     ...(gigs.data ?? []).filter((g) => g.status === 'confirmed').map((g) => ({
@@ -30,14 +40,11 @@ export default function Dashboard() {
     .filter((e) => e.date >= today())
     .sort((a, b) => `${a.date}${a.start ?? ''}`.localeCompare(`${b.date}${b.start ?? ''}`))
 
-  const open = (inquiries.data ?? []).filter((i) => ['new', 'polling', 'ready_to_reply'].includes(i.status))
-  const toAnswer = open.flatMap((i) => {
-    const mine = rsvps.data?.find((r) => r.inquiry_id === i.id && r.member_id === me.id && r.response === 'pending')
-    return mine ? [{ ...i, token: mine.rsvp_token }] : []
-  })
+  // Admins change their answer on the request itself
+  const toAnswer = (asked.data ?? []).filter((r) => r.response === 'pending' || !me.is_admin)
   const todo = me.is_admin
     ? (inquiries.data ?? []).flatMap((i) => {
-        const next = nextStep(i, rsvps.data ?? [], members.data ?? [], settings.min_players ?? 1)
+        const next = nextStep(i, rsvps.data ?? [], members.data ?? [], settings?.min_players ?? 1)
         return next ? [{ i, next }] : []
       })
     : []
@@ -66,9 +73,9 @@ export default function Dashboard() {
         <section className="mb-8">
           <h2 className="mb-3 font-semibold">Can you play?</h2>
           <div className="grid gap-2">
-            {toAnswer.map((i) => (
-              <RowLink key={i.id} to={`/rsvp/${i.token}`} title={i.venue_name ?? i.subject ?? i.sender_name} subtitle={shortDate(i.proposed_date)}>
-                <Badge tone="amber">Answer</Badge>
+            {toAnswer.map((r) => (
+              <RowLink key={r.token} to={`/rsvp/${r.token}`} title={r.venue_name ?? 'Venue to be confirmed'} subtitle={shortDate(r.proposed_date)}>
+                <Badge tone={ANSWER[r.response].tone}>{ANSWER[r.response].label}</Badge>
               </RowLink>
             ))}
           </div>
@@ -77,7 +84,7 @@ export default function Dashboard() {
       <section>
         <h2 className="mb-3 font-semibold">Coming up</h2>
         {upcoming.length === 0 && (
-          <Empty>Nothing planned yet. <Link className="link" to="/rehearsals">Plan a rehearsal</Link></Empty>
+          <Empty>Nothing planned yet.{me.is_admin && <> <Link className="link" to="/rehearsals">Plan a rehearsal</Link></>}</Empty>
         )}
         <div className="grid gap-2">
           {upcoming.map((e) => (

@@ -6,6 +6,7 @@ const ADMIN = '00000000-0000-4000-8000-000000000001'
 const MEMBER = '00000000-0000-4000-8000-000000000002'
 const STRANGER = '00000000-0000-4000-8000-000000000003'
 const TABLES = ['band_settings', 'members', 'gig_inquiries', 'inquiry_rsvps', 'setlists', 'setlist_items', 'gigs', 'gig_payouts', 'rehearsals', 'rehearsal_attendance', 'bookers', 'songs']
+const ADMIN_ONLY = ['band_settings', 'gig_inquiries', 'inquiry_rsvps', 'bookers']
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let db: any
@@ -46,7 +47,8 @@ describe('access', () => {
     await db.exec(`select 1`)
     await expect(q(null, `select * from ${t}`)).rejects.toThrow(/permission denied/)
     expect(await q(STRANGER, `select * from ${t}`)).toEqual([])
-    if (!t.startsWith('gig') || t === 'gig_inquiries') expect((await q(MEMBER, `select * from ${t}`)).length).toBeGreaterThan(0)
+    if (ADMIN_ONLY.includes(t)) expect(await q(MEMBER, `select * from ${t}`)).toEqual([])
+    if (!['gigs', 'gig_payouts'].includes(t)) expect((await q(ADMIN_ONLY.includes(t) ? ADMIN : MEMBER, `select * from ${t}`)).length).toBeGreaterThan(0)
   })
 
   it('stops members promoting themselves or editing others, but lets them edit their own address', async () => {
@@ -87,28 +89,28 @@ describe('RSVP links', () => {
 
 describe('bookers', () => {
   const insertGig = (email: string, name = 'Org') =>
-    q(MEMBER, `insert into gigs (title, gig_date, venue_name, contact_name, contact_email, contact_phone) values ('G', '2026-01-01', 'V', $2, $1, '04') returning id, booker_id`, [email, name])
+    q(ADMIN, `insert into gigs (title, gig_date, venue_name, contact_name, contact_email, contact_phone) values ('G', '2026-01-01', 'V', $2, $1, '04') returning id, booker_id`, [email, name])
 
   it('gives every request and gig from the same address one profile', async () => {
-    const [known] = await q(MEMBER, 'select * from bookers')
+    const [known] = await q(ADMIN, 'select * from bookers')
     expect(known).toMatchObject({ name: 'Org', email: 'org@test.dev', phone: null })
     const [gig] = await insertGig(' ORG@test.dev ', 'Someone else')
     expect(gig.booker_id).toBe(known.id)
     // Only what was still empty is filled in
-    expect(await q(MEMBER, 'select name, phone from bookers')).toEqual([{ name: 'Org', phone: '04' }])
-    expect((await q(MEMBER, 'select booker_id from gig_inquiries'))[0].booker_id).toBe(known.id)
+    expect(await q(ADMIN, 'select name, phone from bookers')).toEqual([{ name: 'Org', phone: '04' }])
+    expect((await q(ADMIN, 'select booker_id from gig_inquiries'))[0].booker_id).toBe(known.id)
   })
 
   it('does not bring back a deleted booker when the gig is saved, but follows a new address', async () => {
     const [gig] = await insertGig('new@test.dev')
-    await q(MEMBER, 'delete from bookers where id = $1', [gig.booker_id])
-    const save = (email: string) => q(MEMBER, 'update gigs set title = title, contact_email = $2 where id = $1 returning booker_id', [gig.id, email])
+    await q(ADMIN, 'delete from bookers where id = $1', [gig.booker_id])
+    const save = (email: string) => q(ADMIN, 'update gigs set title = title, contact_email = $2 where id = $1 returning booker_id', [gig.id, email])
     expect(await save('new@test.dev')).toEqual([{ booker_id: null }])
     expect((await save('other@test.dev'))[0].booker_id).not.toBeNull()
   })
 
   it('accepts gigs without a contact, and keeps the scan history for admins', async () => {
-    expect(await q(MEMBER, `insert into gigs (title, gig_date, venue_name) values ('G', '2026-01-01', 'V') returning booker_id`)).toEqual([{ booker_id: null }])
+    expect(await q(ADMIN, `insert into gigs (title, gig_date, venue_name) values ('G', '2026-01-01', 'V') returning booker_id`)).toEqual([{ booker_id: null }])
     await q(ADMIN, `insert into scanned_emails values ('t1')`)
     expect(await q(MEMBER, 'select * from scanned_emails')).toEqual([])
     await expect(q(MEMBER, `insert into scanned_emails values ('t2')`)).rejects.toThrow(/row-level security/)
@@ -116,23 +118,23 @@ describe('bookers', () => {
   })
 
   it('carries the details of a request over to the gig', async () => {
-    const [{ id }] = await q(MEMBER, `update gig_inquiries set sender_phone = '0470', event_type = 'trouwfeest', audience_size = 80, bring_pa = true, notes = 'Buiten' returning id`)
-    await q(MEMBER, 'select confirm_inquiry($1)', [id])
-    const [gig] = await q(MEMBER, 'select contact_phone, logistics_notes, booker_id from gigs')
+    const [{ id }] = await q(ADMIN, `update gig_inquiries set sender_phone = '0470', event_type = 'trouwfeest', audience_size = 80, bring_pa = true, notes = 'Buiten' returning id`)
+    await q(ADMIN, 'select confirm_inquiry($1)', [id])
+    const [gig] = await q(ADMIN, 'select contact_phone, logistics_notes, booker_id from gigs')
     expect(gig).toMatchObject({ contact_phone: '0470', logistics_notes: 'trouwfeest\nAudience: 80\nWe bring our own PA\nBuiten' })
     expect(gig.booker_id).not.toBeNull()
   })
 
   it('imports contacts once, without touching what is on a profile', async () => {
-    await q(MEMBER, `update bookers set phone = '1' where email = 'org@test.dev'`)
+    await q(ADMIN, `update bookers set phone = '1' where email = 'org@test.dev'`)
     const list = JSON.stringify([
       { name: 'Other name', email: ' ORG@test.dev', phone: '2', website: 'org.be' },
       { organization: 'De Roma', phone: '03' }, { organization: 'de roma', address: 'Borgerhout' },
       { name: 'Jan', organization: 'A' }, { name: 'Jan', organization: 'B' }, { notes: 'nobody' }, { email: 'only@x.be' },
     ])
-    expect(await q(MEMBER, 'select import_bookers($1) as n', [list])).toEqual([{ n: 4 }])
-    expect(await q(MEMBER, 'select import_bookers($1) as n', [list])).toEqual([{ n: 0 }])
-    expect(await q(MEMBER, `select name, email, phone, website, address from bookers where name in ('Org', 'De Roma', 'only@x.be') order by lower(name)`)).toEqual([
+    expect(await q(ADMIN, 'select import_bookers($1) as n', [list])).toEqual([{ n: 4 }])
+    expect(await q(ADMIN, 'select import_bookers($1) as n', [list])).toEqual([{ n: 0 }])
+    expect(await q(ADMIN, `select name, email, phone, website, address from bookers where name in ('Org', 'De Roma', 'only@x.be') order by lower(name)`)).toEqual([
       { name: 'De Roma', email: null, phone: '03', website: null, address: 'Borgerhout' },
       { name: 'only@x.be', email: 'only@x.be', phone: null, website: null, address: null },
       { name: 'Org', email: 'org@test.dev', phone: '1', website: 'org.be', address: null },
@@ -142,8 +144,8 @@ describe('bookers', () => {
   })
 
   it('leaves the logistics empty when nothing is known', async () => {
-    await q(MEMBER, 'select confirm_inquiry((select id from gig_inquiries))')
-    expect(await q(MEMBER, 'select logistics_notes from gigs')).toEqual([{ logistics_notes: null }])
+    await q(ADMIN, 'select confirm_inquiry((select id from gig_inquiries))')
+    expect(await q(ADMIN, 'select logistics_notes from gigs')).toEqual([{ logistics_notes: null }])
   })
 })
 
@@ -201,9 +203,9 @@ describe('multi-step writes', () => {
   it('confirms an inquiry once, with the right lineup', async () => {
     await db.exec(`update inquiry_rsvps set response = case when member_id = (select id from members where name = 'Bob') then 'unavailable' else 'available' end`)
     const [{ id }] = await db.query('select id from gig_inquiries').then((r: { rows: { id: string }[] }) => r.rows)
-    const [{ g }] = await q(MEMBER, 'select confirm_inquiry($1) g', [id])
-    expect((await q(MEMBER, 'select confirm_inquiry($1) g', [id]))[0].g).toBe(g)
-    expect(await q(MEMBER, 'select m.name, p.is_playing from gig_payouts p join members m on m.id = p.member_id order by 1')).toEqual([
+    const [{ g }] = await q(ADMIN, 'select confirm_inquiry($1) g', [id])
+    expect((await q(ADMIN, 'select confirm_inquiry($1) g', [id]))[0].g).toBe(g)
+    expect(await q(ADMIN, 'select m.name, p.is_playing from gig_payouts p join members m on m.id = p.member_id order by 1')).toEqual([
       { name: 'Ann', is_playing: true }, { name: 'Bob', is_playing: false },
     ])
     await expect(q(STRANGER, 'select confirm_inquiry($1)', [id])).rejects.toThrow(/not found/)
@@ -237,7 +239,7 @@ describe('wedding ceremonies', () => {
     const id = await add(null)
     await q(ADMIN, `update gig_inquiries set gig_type = 'wedding' where id = $1`, [id])
     expect(await asked(id)).toEqual(['Ann'])
-    await q(MEMBER, `update gig_inquiries set gig_type = 'event' where id = $1`, [id])
+    await q(ADMIN, `update gig_inquiries set gig_type = 'event' where id = $1`, [id])
     expect(await asked(id)).toEqual(['Ann', 'Bob'])
     await db.query(`update inquiry_rsvps set response = 'available' where inquiry_id = $1 and member_id = (select id from members where name = 'Bob')`, [id])
     await q(ADMIN, `update gig_inquiries set gig_type = 'wedding' where id = $1`, [id])
@@ -261,17 +263,13 @@ describe('original emails', () => {
     await expect(q(null, 'select * from inquiry_messages')).rejects.toThrow(/permission denied/)
   })
 
-  it('survive an edit by a member, who can still add a request with a message', async () => {
+  it('stay when the request is edited, and go when emptied or deleted', async () => {
     await set(ADMIN, 'Dear band')
-    await set(MEMBER, null)
-    await set(MEMBER, 'overwritten')
-    await set(MEMBER, '')
+    await set(ADMIN, null)
+    expect(await set(MEMBER, 'overwritten')).toEqual([])
     expect(await original(ADMIN)).toEqual([{ body: 'Dear band' }])
     await expect(q(MEMBER, 'delete from inquiry_messages')).rejects.toThrow(/permission denied/)
-    await q(MEMBER, `insert into gig_inquiries (sender_name, sender_email, proposed_date, raw_snippet) values ('Lot', 'lot@test.dev', '2027-08-01', 'Hi there')`)
-    expect(await original(ADMIN)).toHaveLength(2)
     await set(ADMIN, '')
-    await q(ADMIN, 'delete from gig_inquiries')
     expect(await original(ADMIN)).toEqual([])
   })
 })
@@ -285,7 +283,7 @@ describe('moving a gig back to the requests', () => {
     await db.exec(`update inquiry_rsvps set response = 'available' where member_id = (select id from members where name = 'Ann')`)
     await q(ADMIN, 'select confirm_inquiry($1)', [i])
     expect(await status()).toBe('accepted')
-    await q(MEMBER, 'select reopen_inquiry($1)', [i])
+    await q(ADMIN, 'select reopen_inquiry($1)', [i])
     expect(await status()).toBe('polling')
     expect((await db.query('select id from gigs')).rows).toEqual([])
     expect((await db.query(`select response from inquiry_rsvps order by response`)).rows).toEqual([{ response: 'available' }, { response: 'pending' }])
@@ -319,4 +317,73 @@ it('links setlists to songs, and keeps the title when a song is deleted', async 
   expect(await q(MEMBER, 'select song_id, song_title, bpm from setlist_items order by position')).toEqual([{ song_id: song, song_title: 'Song', bpm: 90 }, { song_id: null, song_title: 'Break', bpm: null }])
   await q(MEMBER, 'delete from songs')
   expect(await q(MEMBER, 'select song_id, song_title from setlist_items order by position')).toEqual([{ song_id: null, song_title: 'Song' }, { song_id: null, song_title: 'Break' }])
+})
+
+describe('what members may do', () => {
+  const inquiry = async () => (await db.query('select id from gig_inquiries')).rows[0].id
+  const gig = () => q(MEMBER, 'select title, contact_name, contact_phone, contact_email, logistics_notes from band_gigs')
+
+  it('see and answer only their own requests, without the organizer', async () => {
+    const [{ r }] = await q(MEMBER, 'select my_requests() r')
+    expect(r).toEqual([{ token: expect.any(String), response: 'pending', proposed_date: '2027-06-12', venue_name: 'De Zaal' }])
+    const [{ d }] = await q(MEMBER, 'select get_rsvp_by_token($1) d', [r[0].token])
+    expect(d.member_name).toBe('Bob')
+    expect(JSON.stringify(d)).not.toContain('Org')
+    expect((await q(STRANGER, 'select my_requests() r'))[0].r).toEqual([])
+    await expect(q(null, 'select my_requests()')).rejects.toThrow(/permission denied/)
+    await db.exec(`update gig_inquiries set status = 'declined'`)
+    expect((await q(MEMBER, 'select my_requests() r'))[0].r).toEqual([])
+  })
+
+  it('cannot add, change, confirm or reopen requests', async () => {
+    const id = await inquiry()
+    await expect(q(MEMBER, `insert into gig_inquiries (sender_name, sender_email, proposed_date) values ('X', 'x@test.dev', '2027-08-01')`)).rejects.toThrow(/row-level security/)
+    expect(await q(MEMBER, `update gig_inquiries set status = 'declined' returning id`)).toEqual([])
+    expect(await q(MEMBER, 'delete from gig_inquiries returning id')).toEqual([])
+    expect(await q(MEMBER, `update inquiry_rsvps set response = 'available' returning id`)).toEqual([])
+    await expect(q(MEMBER, 'select confirm_inquiry($1)', [id])).rejects.toThrow('Inquiry not found')
+    await expect(q(MEMBER, 'select reopen_inquiry($1)', [id])).rejects.toThrow('Inquiry not found')
+    await expect(q(MEMBER, `select import_bookers('[{"name":"X"}]')`)).rejects.toThrow(/row-level security/)
+  })
+
+  it('see the contact of a gig only while it is active', async () => {
+    await q(ADMIN, `update gig_inquiries set proposed_date = current_date, notes = 'Call Org', sender_phone = '04'`)
+    expect(await gig()).toEqual([])
+    await q(ADMIN, 'select confirm_inquiry($1)', [await inquiry()])
+    const active = { title: 'De Zaal', contact_name: 'Org', contact_phone: '04', contact_email: 'org@test.dev', logistics_notes: 'Call Org' }
+    const hidden = { title: 'De Zaal', contact_name: null, contact_phone: null, contact_email: null, logistics_notes: null }
+    expect(await gig()).toEqual([active])
+    for (const change of [`status = 'cancelled'`, `status = 'completed'`, `status = 'confirmed', gig_date = current_date - 8`]) {
+      await db.exec(`update gigs set ${change}`)
+      expect(await gig()).toEqual([hidden])
+    }
+    await db.exec('update gigs set gig_date = current_date - 7')
+    expect(await gig()).toEqual([active])
+    expect(await q(MEMBER, 'select * from gigs')).toEqual([])
+    expect(await q(STRANGER, 'select * from band_gigs')).toEqual([])
+    await expect(q(null, 'select * from band_gigs')).rejects.toThrow(/permission denied/)
+  })
+
+  it('read gigs, payouts and rehearsals, but do not change them', async () => {
+    await q(ADMIN, 'select confirm_inquiry($1)', [await inquiry()])
+    await expect(q(MEMBER, `update band_gigs set title = 'X'`)).rejects.toThrow(/cannot update view/)
+    await expect(q(MEMBER, 'delete from band_gigs')).rejects.toThrow(/cannot delete from view/)
+    await expect(q(MEMBER, `insert into gigs (title, gig_date, venue_name) values ('X', '2027-01-01', 'X')`)).rejects.toThrow(/row-level security/)
+    expect(await q(MEMBER, 'select * from gig_payouts')).toHaveLength(2)
+    expect(await q(MEMBER, 'update gig_payouts set is_paid = true returning id')).toEqual([])
+    expect(await q(MEMBER, `update rehearsals set title = 'X' returning id`)).toEqual([])
+    expect(await q(MEMBER, 'delete from rehearsals returning id')).toEqual([])
+    await expect(q(MEMBER, `insert into rehearsals (rehearsal_date, start_time, location_name) values ('2027-01-01', '20:00', 'X')`)).rejects.toThrow(/row-level security/)
+  })
+
+  it('answer for rehearsals only for themselves', async () => {
+    expect(await q(MEMBER, `update rehearsal_attendance set status = 'late' returning status`)).toEqual([{ status: 'late' }])
+    await expect(q(MEMBER, `update rehearsal_attendance set member_id = (select id from members where name = 'Ann')`)).rejects.toThrow()
+    await db.exec('delete from rehearsal_attendance')
+    const add = (name: string) => q(MEMBER, `insert into rehearsal_attendance (rehearsal_id, member_id, status) select r.id, m.id, 'absent' from rehearsals r, members m where m.name = $1
+      on conflict (rehearsal_id, member_id) do update set status = excluded.status returning status`, [name])
+    await expect(add('Ann')).rejects.toThrow(/row-level security/)
+    expect(await add('Bob')).toEqual([{ status: 'absent' }])
+    expect(await q(ADMIN, `update rehearsal_attendance set status = 'attending' returning status`)).toHaveLength(1)
+  })
 })

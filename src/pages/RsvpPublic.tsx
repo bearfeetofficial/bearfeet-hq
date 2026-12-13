@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { Check, X } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { Centered, Loading, MapLink, TextArea } from '../components/ui'
-import { db } from '../lib/supabase'
+import { db, supabase } from '../lib/supabase'
 import { useRun } from '../lib/hooks'
 import type { PublicRsvp, RsvpResponse } from '../lib/types'
 import { euro, longDate, timeRange } from '../utils/format'
@@ -23,6 +23,7 @@ export default function RsvpPublic() {
 
 function RsvpForm({ rsvp, token }: { rsvp: PublicRsvp; token: string }) {
   const { run, busy } = useRun()
+  const loggedIn = useQuery({ queryKey: ['loggedIn'], queryFn: async () => Boolean((await supabase.auth.getSession()).data.session) }).data
   const [comment, setComment] = useState(rsvp.comment ?? '')
   const answered = rsvp.response !== 'pending'
   const submit = (response: RsvpResponse) =>
@@ -61,6 +62,7 @@ function RsvpForm({ rsvp, token }: { rsvp: PublicRsvp; token: string }) {
       ) : (
         <p className="text-center text-bear-muted">This request is closed{answered && `. Your answer was: ${rsvp.response}`}.</p>
       )}
+      {loggedIn && <p className="mt-6 text-center"><Link className="link" to="/">Back to the app</Link></p>}
     </main>
   )
 }
