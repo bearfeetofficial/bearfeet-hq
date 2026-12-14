@@ -7,10 +7,11 @@ import { SetlistTabs } from '../components/SetlistTabs'
 import { Empty, Field, Loading, PageHeader, RowLink, Section, TextArea } from '../components/ui'
 import { useMe } from '../lib/auth'
 import { isGoogleConfigured } from '../lib/googleAuth'
-import { useColors, useRows, useRun } from '../lib/hooks'
+import { useBandName, useColors, useRows, useRun } from '../lib/hooks'
 import { db } from '../lib/supabase'
 import type { SetlistItem, Song } from '../lib/types'
 import { songKind, tint } from '../utils/colors'
+import { isBand, markOwn } from '../utils/ownSongs'
 import { facts, parseSongs } from '../utils/setlist'
 
 const count = (n: number) => `${n} song${n === 1 ? '' : 's'}`
@@ -19,6 +20,7 @@ export default function Songs() {
   const songs = useRows<Song>('songs', {}, 'title')
   const items = useRows<SetlistItem>('setlist_items', {}, 'position')
   const colors = useColors()
+  const band = useBandName()
   const me = useMe()
   const { run, busy } = useRun()
   const [search, setSearch] = useState('')
@@ -31,11 +33,21 @@ export default function Songs() {
   const shown = all.filter((s) => `${s.title} ${s.artist ?? ''}`.toLowerCase().includes(search.trim().toLowerCase()))
 
   const inSetlist = new Set(items.data?.map((i) => i.song_id))
-  const mark = (is_cover: boolean) =>
+  const own = shown.filter((s) => songKind(s) === 'own' || isBand(s.artist, band))
+  const mark = (is_cover: boolean) => {
+    const chosen = all.filter((s) => picked!.includes(s.id))
+    const others = chosen.filter((s) => s.artist && !isBand(s.artist, band))
+    if (!is_cover && others.length && !window.confirm(`${others.length === 1 ? 'This song has another artist' : 'These songs have another artist'}, which becomes “${band}”:\n\n${others.slice(0, 8).map((s) => `• ${s.title} (${s.artist})`).join('\n')}${others.length > 8 ? `\n… and ${others.length - 8} more` : ''}`)) return
     run(async () => {
-      await db.many<Song>('songs', picked!, { is_cover })
+      const ids = (list: Song[]) => list.map((s) => s.id)
+      if (!is_cover) await db.many<Song>('songs', ids(chosen), { is_cover, artist: band })
+      else {
+        await db.many<Song>('songs', ids(chosen.filter((s) => !isBand(s.artist, band))), { is_cover })
+        await db.many<Song>('songs', ids(chosen.filter((s) => isBand(s.artist, band))), { is_cover, artist: null })
+      }
       setPicked([])
-    }, `${count(picked!.length)} marked as ${is_cover ? 'cover' : 'own'}`)
+    }, `${count(chosen.length)} marked as ${is_cover ? 'cover' : 'own'}`)
+  }
   const removePicked = () => {
     const chosen = all.filter((s) => picked!.includes(s.id))
     const used = chosen.filter((s) => inSetlist.has(s.id)).length
@@ -52,7 +64,7 @@ export default function Songs() {
       const known = new Set(all.map((s) => s.title.toLowerCase()))
       const fresh = parseSongs(text).filter((s) => !known.has(s.title.toLowerCase()) && known.add(s.title.toLowerCase()))
       if (!fresh.length) throw new Error('These songs are already in the list')
-      await db.upsert<Song>('songs', fresh, 'id')
+      await db.upsert<Song>('songs', fresh.map((s) => markOwn<Partial<Song>>({ ...s, is_cover: null }, band)), 'id')
       toast.success(`${fresh.length} song${fresh.length === 1 ? '' : 's'} added`)
       setText('')
       setAdding(false)
@@ -89,6 +101,7 @@ export default function Songs() {
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
             <button className="link" onClick={() => setPicked([...new Set([...picked, ...shown.map((s) => s.id)])])}>Select all</button>
             {items.data && <button className="link" onClick={() => setPicked(shown.filter((s) => !inSetlist.has(s.id)).map((s) => s.id))}>Select songs that aren't in a setlist</button>}
+            {own.length > 0 && <button className="link" onClick={() => setPicked(own.map((s) => s.id))}>Select own songs</button>}
             {picked.length > 0 && <button className="link" onClick={() => setPicked([])}>Select none</button>}
           </div>
           <div className="mt-3 flex flex-wrap gap-2">

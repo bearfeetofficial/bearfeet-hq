@@ -17,6 +17,9 @@ export function useSettings() {
   return useRows<BandSettings>('band_settings').data?.[0]
 }
 
+/** The name that own songs get as the artist. */
+export const useBandName = () => useSettings()?.band_name.trim() || 'Bearfeet'
+
 /** The band's colors for own songs, covers and notes. */
 export function useColors(): Colors {
   const rows = useRows<{ kind: ColorKind; color: string }>('song_colors').data ?? []

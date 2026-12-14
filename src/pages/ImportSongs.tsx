@@ -5,9 +5,10 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { Empty, Field, Loading, NumberField, PageHeader, Section, Select } from '../components/ui'
 import { pickFiles, preloadPicker, readFile, type DriveFile, type ReadFile } from '../lib/driveApi'
 import { isGoogleConfigured, preloadGoogle } from '../lib/googleAuth'
-import { useRows, useRun } from '../lib/hooks'
+import { useBandName, useRows, useRun } from '../lib/hooks'
 import { db } from '../lib/supabase'
 import type { Setlist, Song } from '../lib/types'
+import { markOwn } from '../utils/ownSongs'
 import { documentId, isDocument, isSound, knownSongs, planImport, setlistLines, suggest, titleKey, type ImportDoc, type ImportPlan, type ImportSound, type SetlistLine } from '../utils/songImport'
 
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
@@ -32,6 +33,7 @@ export default function ImportSongs() {
   const navigate = useNavigate()
   const back = (useLocation().state as { back?: { to: string; label: string } } | null)?.back ?? { to: '/setlists/songs', label: 'Songs' }
   const { run, busy } = useRun()
+  const band = useBandName()
   const [docs, setDocs] = useState<ImportDoc[]>([])
   const [sounds, setSounds] = useState<ImportSound[]>([])
   const [reading, setReading] = useState(false)
@@ -231,7 +233,11 @@ export default function ImportSongs() {
       {docs.length + sounds.length > 0 && (
         <div className="mt-5 flex flex-wrap items-center gap-3">
           <button className="btn-primary" disabled={busy || reading || !total} onClick={async () => {
-            if (await run(() => save(plan), 'Imported')) navigate(plan.setlists.length ? '/setlists' : '/setlists/songs')
+            if (await run(() => save({
+              ...plan,
+              create: plan.create.map((s) => markOwn(s, band)),
+              update: plan.update.map((u) => ({ ...u, changes: markOwn(u.changes, band, songs.find((s) => s.id === u.id)?.is_cover) })),
+            }), 'Imported')) navigate(plan.setlists.length ? '/setlists' : '/setlists/songs')
           }}>{busy ? 'Saving…' : 'Save'}</button>
           <p className="text-sm text-bear-muted">
             {[plan.create.length && count(plan.create.length, 'new song'), plan.update.length && `${count(plan.update.length, 'song')} completed`, plan.setlists.length && count(plan.setlists.length, 'setlist')].filter(Boolean).join(', ') || 'Nothing new to save'}

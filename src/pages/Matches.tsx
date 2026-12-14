@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { Empty, Loading, PageHeader, Section } from '../components/ui'
-import { useRows, useRun } from '../lib/hooks'
+import { useBandName, useRows, useRun } from '../lib/hooks'
 import { db } from '../lib/supabase'
 import type { Setlist, SetlistItem, Song } from '../lib/types'
+import { markOwn } from '../utils/ownSongs'
 import { findMatches, type Match } from '../utils/matches'
 
 /** What to check, passed along by the button that opens this page. Nothing: everything. */
@@ -35,6 +36,7 @@ export default function Matches() {
   const setlists = useRows<Setlist>('setlists', {}, 'title')
   const items = useRows<SetlistItem>('setlist_items', {}, 'position')
   const { run, busy } = useRun()
+  const band = useBandName()
   const [off, setOff] = useState<string[]>([])
   if (songs.isPending || setlists.isPending || items.isPending) return <Loading />
   if (!songs.data || !setlists.data || !items.data) return <Empty>Could not load your songs and setlists. Reload the page to try again.</Empty>
@@ -45,7 +47,7 @@ export default function Matches() {
   const save = () =>
     run(async () => {
       for (const m of chosen) {
-        if (Object.keys(m.changes).length) await db.update<Song>('songs', m.song.id, m.changes)
+        if (Object.keys(m.changes).length) await db.update<Song>('songs', m.song.id, markOwn(m.changes, band, m.song.is_cover))
         for (const i of m.items) await db.update<SetlistItem>('setlist_items', i.id, i.changes)
       }
     }, 'Saved')

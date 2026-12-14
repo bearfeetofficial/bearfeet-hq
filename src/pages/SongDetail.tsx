@@ -5,11 +5,12 @@ import { MySongSections } from '../components/MySong'
 import { Recordings, RecordingsEditor } from '../components/Recordings'
 import { Badge, Empty, Field, Loading, NumberField, PageHeader, Section, Select, TextArea } from '../components/ui'
 import { useMe } from '../lib/auth'
-import { useColors, useRows, useRun } from '../lib/hooks'
+import { useBandName, useColors, useRows, useRun } from '../lib/hooks'
 import { db } from '../lib/supabase'
 import type { MySong, Setlist, SetlistItem, Song } from '../lib/types'
 import { COLOR_LABELS, songKind, tint } from '../utils/colors'
 import { duration, parseDuration } from '../utils/format'
+import { withArtist, withKind } from '../utils/ownSongs'
 import { googlePreview, webLink } from '../utils/setlist'
 
 export default function SongDetail() {
@@ -95,6 +96,7 @@ function DocumentCard({ url }: { url: string }) {
 function SongForm({ song, onDone }: { song: Song; onDone: () => void }) {
   const navigate = useNavigate()
   const { run, busy } = useRun()
+  const band = useBandName()
   const [s, setS] = useState(song)
   const [length, setLength] = useState(duration(song.duration_seconds))
   const set = (key: keyof Song) => (value: string) => setS({ ...s, [key]: value || null })
@@ -108,9 +110,9 @@ function SongForm({ song, onDone }: { song: Song; onDone: () => void }) {
       <Section title="Song">
         <div className="grid gap-4 sm:grid-cols-6">
           <Field label="Title" required className="sm:col-span-3" value={s.title} onChange={(title) => setS({ ...s, title })} />
-          <Field label="Artist" className="sm:col-span-3" value={s.artist} onChange={set('artist')} />
+          <Field label="Artist" className="sm:col-span-3" value={s.artist} onChange={(v) => setS({ ...s, ...withArtist(s, v || null, band) })} />
           <div className="sm:col-span-6">
-            <Select label="Own song or cover" value={songKind(s) ?? ''} onChange={(v) => setS({ ...s, is_cover: v ? v === 'cover' : null })}>
+            <Select label="Own song or cover" value={songKind(s) ?? ''} onChange={(v) => setS({ ...s, ...withKind(s, v ? v === 'cover' : null, band) })}>
               <option value="">Not chosen yet</option>
               <option value="own">Own song</option>
               <option value="cover">Cover</option>
