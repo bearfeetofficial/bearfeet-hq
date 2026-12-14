@@ -266,7 +266,7 @@ export function planImport(docs: ImportDoc[], sounds: ImportSound[], library: So
     const key = titleKey(title)
     let entry = songs.get(key)
     if (!entry) {
-      const song: Song = { id: crypto.randomUUID(), title: title.trim(), artist, musical_key: null, bpm: null, duration_seconds: null, structure: null, lyrics: null, audio_url: null, doc_url: null, notes: null }
+      const song: Song = { id: crypto.randomUUID(), title: title.trim(), artist, musical_key: null, bpm: null, duration_seconds: null, structure: null, lyrics: null, audio_url: null, doc_url: null, notes: null, is_cover: null }
       songs.set(key, (entry = { song, isNew: true, changes: {} }))
     }
     return entry

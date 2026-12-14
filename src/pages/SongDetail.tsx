@@ -2,11 +2,12 @@ import { useState } from 'react'
 import { ArrowLeft, ArrowRight, ExternalLink } from 'lucide-react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { MySongSections } from '../components/MySong'
-import { Badge, Empty, Field, Loading, NumberField, PageHeader, Section, TextArea } from '../components/ui'
+import { Badge, Empty, Field, Loading, NumberField, PageHeader, Section, Select, TextArea } from '../components/ui'
 import { useMe } from '../lib/auth'
-import { useRows, useRun } from '../lib/hooks'
+import { useColors, useRows, useRun } from '../lib/hooks'
 import { db } from '../lib/supabase'
 import type { MySong, Setlist, SetlistItem, Song } from '../lib/types'
+import { COLOR_LABELS, songKind, tint } from '../utils/colors'
 import { duration, parseDuration } from '../utils/format'
 import { googlePreview, webLink } from '../utils/setlist'
 
@@ -18,11 +19,13 @@ export default function SongDetail() {
   const mySongs = useRows<MySong>('my_songs', { song_id: id! })
   const setlists = useRows<Setlist>('setlists', {}, 'title')
   const items = useRows<SetlistItem>('setlist_items', {}, 'position')
+  const colors = useColors()
   const [editing, setEditing] = useState(false)
   if (songs.isPending || setlists.isPending || items.isPending || mySongs.isPending) return <Loading />
   const song = songs.data?.[0]
   if (!song) return <Empty>This song doesn't exist (anymore).</Empty>
 
+  const kind = songKind(song)
   const used = (setlists.data ?? []).filter((s) => items.data?.some((i) => i.setlist_id === s.id && i.song_id === song.id))
   const setlist = used.find((s) => s.id === from)
   const order = (items.data ?? []).filter((i) => i.setlist_id === setlist?.id && i.song_id)
@@ -47,6 +50,7 @@ export default function SongDetail() {
         <>
           <div className="mb-5 flex flex-wrap items-center gap-2">
             {song.artist && <span className="mr-2 text-bear-muted">{song.artist}</span>}
+            {kind && <span className="rounded-md border px-2 py-0.5 text-xs" style={tint(colors[kind])}>{COLOR_LABELS[kind]}</span>}
             {song.musical_key && <Badge tone="amber">Key {song.musical_key}</Badge>}
             {song.bpm && <Badge tone="blue">{song.bpm} bpm</Badge>}
             {song.duration_seconds ? <Badge tone="grey">{duration(song.duration_seconds)}</Badge> : null}
@@ -102,13 +106,20 @@ function SongForm({ song, onDone }: { song: Song; onDone: () => void }) {
   return (
     <form onSubmit={async (e) => {
       e.preventDefault()
-      const { title, artist, musical_key, bpm, duration_seconds, structure, lyrics, audio_url, doc_url, notes } = s
-      if (await run(() => db.update<Song>('songs', song.id, { title, artist, musical_key, bpm: bpm || null, duration_seconds, structure, lyrics, audio_url, doc_url, notes }), 'Song saved')) onDone()
+      const { title, artist, musical_key, bpm, duration_seconds, structure, lyrics, audio_url, doc_url, notes, is_cover } = s
+      if (await run(() => db.update<Song>('songs', song.id, { title, artist, musical_key, bpm: bpm || null, duration_seconds, structure, lyrics, audio_url, doc_url, notes, is_cover }), 'Song saved')) onDone()
     }}>
       <Section title="Song">
         <div className="grid gap-4 sm:grid-cols-6">
           <Field label="Title" required className="sm:col-span-3" value={s.title} onChange={(title) => setS({ ...s, title })} />
           <Field label="Artist" className="sm:col-span-3" value={s.artist} onChange={set('artist')} />
+          <div className="sm:col-span-6">
+            <Select label="Own song or cover" value={songKind(s) ?? ''} onChange={(v) => setS({ ...s, is_cover: v ? v === 'cover' : null })}>
+              <option value="">Not chosen yet</option>
+              <option value="own">Own song</option>
+              <option value="cover">Cover</option>
+            </Select>
+          </div>
           <Field label="Key" className="sm:col-span-2" placeholder="Am" value={s.musical_key} onChange={set('musical_key')} />
           <div className="sm:col-span-2"><NumberField label="BPM" step="1" value={s.bpm} empty={null} onNumber={(bpm) => setS({ ...s, bpm })} /></div>
           <Field label="Length" className="sm:col-span-2" placeholder="3:45" value={length} onChange={(v) => {
@@ -118,7 +129,7 @@ function SongForm({ song, onDone }: { song: Song; onDone: () => void }) {
           {link('Link to the recording', 'audio_url', 'https://drive.google.com/file/d/…')}
           {link('Link to the document', 'doc_url', 'https://docs.google.com/document/d/…')}
           <div className="sm:col-span-6"><TextArea label="Structure" rows={3} value={s.structure} onChange={set('structure')} placeholder="Intro, verse, chorus, verse, chorus, bridge, chorus ×2" /></div>
-          <div className="sm:col-span-6"><TextArea label="Notes" rows={2} value={s.notes} onChange={set('notes')} placeholder="Capo 2, Hanne starts alone" /></div>
+          <div className="sm:col-span-6"><TextArea label="Notes" rows={2} value={s.notes} onChange={set('notes')} placeholder="Capo 2, the singer starts alone" /></div>
           <label className="block text-sm sm:col-span-6">
             <span className="mb-1 block text-bear-muted">Lyrics and chords</span>
             <textarea className="input overflow-x-auto font-mono whitespace-pre" rows={18} value={s.lyrics ?? ''} onChange={(e) => set('lyrics')(e.target.value)} placeholder="Copy them from your document and paste them here" />

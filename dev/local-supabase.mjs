@@ -21,10 +21,10 @@ await db.exec(`
   update members set is_essential = true where name = 'Charlie';
   update members set plays_weddings = true where name in ('Alex', 'Charlie');
   insert into setlists (title) values ('Summer set');
-  insert into songs (title, artist, musical_key, bpm, duration_seconds, structure, lyrics, audio_url, doc_url) values
-    ('First Song', 'The Examples', 'G', 110, 215, 'Intro, verse, chorus', E'G        C\nLa la la la\nG        D\nLa la la', 'https://drive.google.com/file/d/abc123/view', null),
-    ('Second Song', null, 'Am', 92, 260, null, null, 'https://files.example.test/second.mp3', 'https://docs.google.com/document/d/doc123/edit'),
-    ('Third Song', null, null, null, null, null, null, null, null);
+  insert into songs (title, artist, musical_key, bpm, duration_seconds, structure, lyrics, audio_url, doc_url, is_cover) values
+    ('First Song', 'The Examples', 'G', 110, 215, 'Intro, verse, chorus', E'G        C\nLa la la la\nG        D\nLa la la', 'https://drive.google.com/file/d/abc123/view', null, true),
+    ('Second Song', null, 'Am', 92, 260, null, null, 'https://files.example.test/second.mp3', 'https://docs.google.com/document/d/doc123/edit', false),
+    ('Third Song', null, null, null, null, null, null, null, null, null);
   insert into setlist_items (setlist_id, position, song_title, musical_key, bpm, duration_seconds)
     select id, 1, 'First Song', 'G', 110, 215 from setlists union all
     select id, 2, 'Second Song', 'Am', 92, 260 from setlists;
@@ -76,6 +76,11 @@ async function rest(req, url, body) {
   const conditions = []
   for (const [k, v] of url.searchParams) {
     if (['select', 'order', 'columns', 'on_conflict'].includes(k)) continue
+    if (v.startsWith('in.(')) {
+      params.push(v.slice(4, -1).split(','))
+      conditions.push(`${ident(k)}::text = any($${params.length})`)
+      continue
+    }
     if (!v.startsWith('eq.')) throw new Error(`filter ${v} is not supported by the local server`)
     params.push(v.slice(3))
     conditions.push(`${ident(k)}::text = $${params.length}`)

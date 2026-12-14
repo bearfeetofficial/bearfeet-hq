@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
+import { DEFAULT_COLORS, type ColorKind, type Colors } from '../utils/colors'
 import { db } from './supabase'
 import type { BandSettings, Member } from './types'
 
@@ -14,6 +15,12 @@ export function useMembers() {
 
 export function useSettings() {
   return useRows<BandSettings>('band_settings').data?.[0]
+}
+
+/** The band's colors for own songs, covers and notes. */
+export function useColors(): Colors {
+  const rows = useRows<{ kind: ColorKind; color: string }>('song_colors').data ?? []
+  return { ...DEFAULT_COLORS, ...Object.fromEntries(rows.map((r) => [r.kind, r.color])) }
 }
 
 /** Runs a write: disables buttons, refreshes every list, reports errors. */

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { ArrowLeft, MapPin } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { mapUrl } from '../utils/format'
+import { tint } from '../utils/colors'
 
 export function Centered({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -73,9 +74,9 @@ export function MapLink({ address }: { address: string | null }) {
 }
 
 /** One tappable row in a list of gigs, rehearsals, requests… */
-export function RowLink({ to, title, subtitle, children }: { to: string; title: string; subtitle: ReactNode; children?: ReactNode }) {
+export function RowLink({ to, title, subtitle, color, children }: { color?: string; to: string; title: string; subtitle: ReactNode; children?: ReactNode }) {
   return (
-    <Link to={to} className="card flex items-center justify-between gap-3 hover:border-bear-amber/50">
+    <Link to={to} style={tint(color)} className="card flex items-center justify-between gap-3 hover:border-bear-amber/50">
       <div className="min-w-0">
         <p className="truncate font-medium">{title}</p>
         <p className="mt-0.5 text-sm text-bear-muted">{subtitle}</p>

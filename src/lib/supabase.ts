@@ -43,6 +43,15 @@ export const db = {
   remove(table: string, id: string) {
     return unwrap<unknown>(supabase.from(table).delete().eq('id', id).select().single())
   },
+  /** Changes (or, without changes, deletes) several rows. Fails when some were refused or already gone. */
+  async many<T>(table: string, ids: string[], changes: Partial<T> | null) {
+    let done = 0
+    for (let i = 0; i < ids.length; i += 50) { // the ids go in the address, which can't be endless
+      const rows = changes ? supabase.from(table).update(changes as never) : supabase.from(table).delete()
+      done += (await unwrap<unknown[]>(rows.in('id', ids.slice(i, i + 50)).select('id'))).length
+    }
+    if (done < ids.length) throw new Error(`Only ${done} of ${ids.length} were changed. Please check the list.`)
+  },
   rpc<T>(fn: string, args: Record<string, unknown> = {}) {
     return unwrap<T>(supabase.rpc(fn, args))
   },

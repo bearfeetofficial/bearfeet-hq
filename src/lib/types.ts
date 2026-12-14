@@ -141,6 +141,8 @@ export interface Song {
   audio_url: string | null
   doc_url: string | null
   notes: string | null
+  /** Null: not chosen yet */
+  is_cover: boolean | null
 }
 
 /** Your own notes and version of the lyrics. Null lyrics: the band's version. */

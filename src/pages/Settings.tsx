@@ -4,9 +4,10 @@ import toast from 'react-hot-toast'
 import { AppVersion } from '../components/AppVersion'
 import { Badge, Field, Loading, NumberField, PageHeader, Section, TextArea } from '../components/ui'
 import { useMe } from '../lib/auth'
-import { useMembers, useRows, useRun, useSettings } from '../lib/hooks'
+import { useColors, useMembers, useRows, useRun, useSettings } from '../lib/hooks'
 import { db, supabase } from '../lib/supabase'
 import { geocode } from '../lib/travel'
+import { COLOR_LABELS, DEFAULT_COLORS, tint, type ColorKind, type Colors } from '../utils/colors'
 import type { BandSettings, Member, WeddingFile } from '../lib/types'
 
 export default function Settings() {
@@ -48,6 +49,7 @@ export default function Settings() {
       </Section>
       {settings && <BandForm settings={settings} />}
       {me.is_admin && <WeddingFileForm />}
+      {me.is_admin && <ColorForm />}
       <PasswordForm />
       <AppVersion />
     </>
@@ -181,6 +183,36 @@ function WeddingFileForm() {
         </label>
         {name && <button className="btn-plain" disabled={busy} onClick={() => run(() => db.remove('wedding_file', '1'), 'Removed')}>Remove</button>}
       </div>
+    </Section>
+  )
+}
+
+function ColorForm() {
+  const saved = useColors()
+  const { run, busy } = useRun()
+  const [changes, setChanges] = useState<Partial<Colors>>({})
+  const colors = { ...saved, ...changes }
+  const kinds = Object.keys(COLOR_LABELS) as ColorKind[]
+  return (
+    <Section title="Colors for songs and setlists">
+      <form onSubmit={async (e) => {
+        e.preventDefault()
+        if (await run(() => db.upsert('song_colors', kinds.map((kind) => ({ kind, color: colors[kind] })), 'kind'), 'Colors saved')) setChanges({})
+      }}>
+        <div className="grid gap-2 sm:grid-cols-3">
+          {kinds.map((kind) => (
+            <label key={kind} className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm" style={tint(colors[kind])}>
+              {COLOR_LABELS[kind]}
+              <input type="color" className="h-9 w-12 shrink-0 cursor-pointer rounded bg-transparent" value={colors[kind]} onChange={(e) => setChanges({ ...changes, [kind]: e.target.value })} />
+            </label>
+          ))}
+        </div>
+        <p className="mt-3 text-sm text-bear-muted">Notes are the lines in a setlist that aren't songs. Everyone in the band sees these colors.</p>
+        <div className="mt-3 flex gap-2">
+          <button className="btn-primary" disabled={busy || kinds.every((k) => colors[k] === saved[k])}>Save</button>
+          {kinds.some((k) => colors[k] !== DEFAULT_COLORS[k]) && <button type="button" className="btn-plain" onClick={() => setChanges(DEFAULT_COLORS)}>Standard colors</button>}
+        </div>
+      </form>
     </Section>
   )
 }

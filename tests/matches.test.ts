@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import type { Setlist, SetlistItem, Song } from '../src/lib/types'
 import { findMatches } from '../src/utils/matches'
 
-const song = (id: string, title: string, extra: Partial<Song> = {}): Song => ({ id, title, artist: null, musical_key: null, bpm: null, duration_seconds: null, structure: null, lyrics: null, audio_url: null, doc_url: null, notes: null, ...extra })
+const song = (id: string, title: string, extra: Partial<Song> = {}): Song => ({ id, title, artist: null, musical_key: null, bpm: null, duration_seconds: null, structure: null, lyrics: null, audio_url: null, doc_url: null, notes: null, is_cover: null, ...extra })
 const line = (id: string, song_title: string, extra: Partial<SetlistItem> = {}): SetlistItem => ({ id, setlist_id: 'L1', position: 1, song_id: null, song_title, musical_key: null, bpm: null, duration_seconds: null, performance_notes: null, ...extra })
 const lists: Setlist[] = [{ id: 'L1', title: 'Gent', notes: null }, { id: 'L2', title: 'Brugge', notes: null }]
 

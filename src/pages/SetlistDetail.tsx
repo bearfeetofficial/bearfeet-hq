@@ -3,14 +3,16 @@ import { flushSync } from 'react-dom'
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { GripVertical, ListChecks, Plus, Printer, Trash2 } from 'lucide-react'
+import { CopyPlus, GripVertical, ListChecks, Plus, Printer, Trash2 } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { ColorLegend } from '../components/ColorLegend'
 import { PrintSheet } from '../components/PrintSheet'
 import { Empty, Field, Loading, PageHeader, Section, TextArea } from '../components/ui'
 import { useMe } from '../lib/auth'
-import { useRows, useRun } from '../lib/hooks'
+import { useColors, useRows, useRun } from '../lib/hooks'
 import { db } from '../lib/supabase'
 import type { MySong, Setlist, SetlistItem, Song } from '../lib/types'
+import { songKind, tint, type ColorKind } from '../utils/colors'
 import { duration } from '../utils/format'
 import { facts, numbers, withSongs, type Line } from '../utils/setlist'
 
@@ -19,6 +21,9 @@ const summary = (lines: Line[]) => {
   const total = duration(lines.reduce((sum, l) => sum + (l.duration_seconds ?? 0), 0))
   return [`${songs} song${songs === 1 ? '' : 's'}`, total].filter(Boolean).join(' · ')
 }
+
+const kindOf = (l: Line & { song?: Song }): ColorKind | null => (l.song ? songKind(l.song) : 'note')
+const kindsIn = (lines: (Line & { song?: Song })[]) => (['own', 'cover', 'note'] as const).filter((k) => lines.some((l) => kindOf(l) === k))
 
 export default function SetlistDetail() {
   const { id } = useParams()
@@ -40,6 +45,7 @@ export default function SetlistDetail() {
 
 function View({ setlist, lines, onEdit }: { setlist: Setlist; lines: (Line & { song?: Song })[]; onEdit?: () => void }) {
   const [withLyrics, setWithLyrics] = useState(false)
+  const colors = useColors()
   const number = numbers(lines)
   const print = (lyrics: boolean) => {
     flushSync(() => setWithLyrics(lyrics))
@@ -58,9 +64,10 @@ function View({ setlist, lines, onEdit }: { setlist: Setlist; lines: (Line & { s
         </PageHeader>
         {setlist.notes && <p className="mb-5 whitespace-pre-wrap text-bear-muted">{setlist.notes}</p>}
         <Section title="Songs" action={<span className="text-sm text-bear-muted">{summary(lines)}</span>}>
-          <ol className="divide-y divide-bear-border">
+          <ColorLegend colors={colors} kinds={kindsIn(lines)} />
+          <ol className="grid gap-1.5">
             {lines.map((l, i) => (
-              <li key={l.id} className="flex items-baseline gap-3 py-2.5">
+              <li key={l.id} className="flex items-baseline gap-3 rounded-lg border border-bear-border px-3 py-2.5" style={tint(colors[kindOf(l)!])}>
                 <span className="w-5 shrink-0 text-right text-sm text-bear-muted tabular-nums">{number[i]}</span>
                 <span className="min-w-0 flex-1">
                   {l.song ? <Link className="font-medium hover:text-bear-amber" to={`/setlists/songs/${l.song.id}?from=${setlist.id}`}>{l.song_title}</Link> : <span className="text-bear-muted italic">{l.song_title}</span>}
@@ -85,6 +92,8 @@ function Editor({ setlist, items, songs, onDone }: { setlist: Setlist; items: Se
   const [notes, setNotes] = useState(setlist.notes)
   const [saved, setLines] = useState<Line[]>(items)
   const [search, setSearch] = useState('')
+  const [newTitle, setNewTitle] = useState<string | null>(null) // null: not saving as a new setlist
+  const colors = useColors()
   const lines = withSongs(saved, songs)
   const number = numbers(lines)
   const sensors = useSensors(useSensor(PointerSensor), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }))
@@ -107,12 +116,31 @@ function Editor({ setlist, items, songs, onDone }: { setlist: Setlist; items: Se
       setSearch('')
     }, 'Added to your songs too')
 
+  // Also copies the key and tempo, for when the song is deleted later
+  const saveLines = (id: string) => db.rpc('save_setlist_items', { p_setlist_id: id, p_items: lines.map((l) => ({ ...l, song: undefined })) })
   const save = () =>
     run(async () => {
       await db.update<Setlist>('setlists', setlist.id, { title, notes })
-      // Also copies the key and tempo, for when the song is deleted later
-      await db.rpc('save_setlist_items', { p_setlist_id: setlist.id, p_items: lines.map((l) => ({ ...l, song: undefined })) })
+      await saveLines(setlist.id)
     }, 'Setlist saved')
+  /** The setlist this started from stays as it was. */
+  const saveAsNew = async () => {
+    const name = newTitle!.trim()
+    let id = ''
+    const ok = await run(async () => {
+      const made = await db.insert<Setlist>('setlists', { title: name, notes })
+      try {
+        await saveLines(made.id)
+      } catch (e) {
+        await db.remove('setlists', made.id)
+        throw e
+      }
+      id = made.id
+    }, `Saved as “${name}”`)
+    if (!ok) return
+    onDone()
+    navigate(`/setlists/${id}`)
+  }
 
   return (
     <form onSubmit={async (e) => {
@@ -124,12 +152,13 @@ function Editor({ setlist, items, songs, onDone }: { setlist: Setlist; items: Se
         <button className="btn-primary" disabled={busy}>Save</button>
       </PageHeader>
       <Section title="Order" action={<span className="text-sm text-bear-muted">{summary(lines)}</span>}>
+        <ColorLegend colors={colors} kinds={kindsIn(lines)} />
         {!lines.length && <p className="text-sm text-bear-muted">Choose songs below. Drag them here to change the order.</p>}
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
           <SortableContext items={saved} strategy={verticalListSortingStrategy}>
             <ol className="grid gap-2">
               {lines.map((l, i) => (
-                <LineRow key={l.id} line={l} number={number[i]}
+                <LineRow key={l.id} line={l} number={number[i]} color={colors[kindOf(l)!]}
                   onChange={(changes) => setLines(saved.map((x) => (x.id === l.id ? { ...x, ...changes } : x)))}
                   onRemove={() => setLines(saved.filter((x) => x.id !== l.id))} />
               ))}
@@ -162,8 +191,28 @@ function Editor({ setlist, items, songs, onDone }: { setlist: Setlist; items: Se
           <TextArea label="Notes" value={notes} onChange={(v) => setNotes(v || null)} />
         </div>
       </Section>
-      <div className="flex justify-between">
-        <button className="btn-primary" disabled={busy}>Save</button>
+      {newTitle !== null && (
+        <Section title="Save as new setlist">
+          {/* Not a form of its own: it sits inside the one that saves this setlist */}
+          <div onKeyDown={(e) => {
+            if (e.key !== 'Enter' || !(e.target instanceof HTMLInputElement)) return
+            e.preventDefault()
+            if (newTitle.trim() && !busy) saveAsNew()
+          }}>
+            <Field label="Title of the new setlist" value={newTitle} onChange={setNewTitle} />
+          </div>
+          <p className="mt-2 text-sm text-bear-muted">Your changes go into the new setlist. “{setlist.title}” stays as it was.</p>
+          <div className="mt-3 flex gap-2">
+            <button type="button" className="btn-primary" disabled={busy || !newTitle.trim()} onClick={saveAsNew}>Save new setlist</button>
+            <button type="button" className="btn-plain" onClick={() => setNewTitle(null)}>Cancel</button>
+          </div>
+        </Section>
+      )}
+      <div className="flex flex-wrap justify-between gap-2">
+        <div className="flex flex-wrap gap-2">
+          <button className="btn-primary" disabled={busy}>Save</button>
+          {lines.length > 0 && newTitle === null && <button type="button" className="btn-plain" disabled={busy} onClick={() => setNewTitle(title.trim() !== setlist.title ? title : `${setlist.title} (new version)`)}><CopyPlus size={16} aria-hidden /> Save as new setlist</button>}
+        </div>
         <button type="button" className="btn-danger" disabled={busy} onClick={async () => {
           if (window.confirm(`Delete "${setlist.title}"? Gigs and rehearsals using it will have no setlist. The songs stay in your library.`) && (await run(() => db.remove('setlists', setlist.id), 'Setlist deleted'))) navigate('/setlists')
         }}>Delete setlist</button>
@@ -172,10 +221,10 @@ function Editor({ setlist, items, songs, onDone }: { setlist: Setlist; items: Se
   )
 }
 
-function LineRow({ line, number, onChange, onRemove }: { line: Line; number: number | null; onChange: (c: Partial<Line>) => void; onRemove: () => void }) {
+function LineRow({ line, number, color, onChange, onRemove }: { line: Line; number: number | null; color: string | undefined; onChange: (c: Partial<Line>) => void; onRemove: () => void }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: line.id })
   return (
-    <li ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }}
+    <li ref={setNodeRef} style={{ ...tint(color), transform: CSS.Translate.toString(transform), transition }}
       className={`flex items-start gap-2 rounded-lg border border-bear-border bg-bear-bg2 p-2 ${isDragging ? 'relative z-10 border-bear-amber' : ''}`}>
       <button type="button" className="touch-none p-2 text-bear-muted" aria-label={`Move ${line.song_title}`} {...attributes} {...listeners}><GripVertical size={18} /></button>
       <div className="min-w-0 flex-1">

@@ -5,7 +5,7 @@ import { as, createDb } from '../dev/pglite.mjs'
 const ADMIN = '00000000-0000-4000-8000-000000000001'
 const MEMBER = '00000000-0000-4000-8000-000000000002'
 const STRANGER = '00000000-0000-4000-8000-000000000003'
-const TABLES = ['band_settings', 'members', 'gig_inquiries', 'inquiry_rsvps', 'setlists', 'setlist_items', 'gigs', 'gig_payouts', 'rehearsals', 'rehearsal_attendance', 'bookers', 'songs']
+const TABLES = ['band_settings', 'members', 'gig_inquiries', 'inquiry_rsvps', 'setlists', 'setlist_items', 'gigs', 'gig_payouts', 'rehearsals', 'rehearsal_attendance', 'bookers', 'songs', 'song_colors']
 const ADMIN_ONLY = ['band_settings', 'gig_inquiries', 'inquiry_rsvps', 'bookers']
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -412,4 +412,13 @@ describe('what members may do', () => {
     await expect(q(null, 'select * from my_songs')).rejects.toThrow(/permission denied/)
     expect(await q(MEMBER, 'select lyrics from songs')).toEqual([{ lyrics: null }])
   })
+})
+
+it('lets admins choose the colors of songs, and everyone in the band see them', async () => {
+  const up = (user: string, color: string) => q(user, `insert into song_colors (kind, color) values ('own', $1) on conflict (kind) do update set color = excluded.color returning color`, [color])
+  expect(await up(ADMIN, '#123abc')).toEqual([{ color: '#123abc' }])
+  await expect(up(MEMBER, '#000000')).rejects.toThrow(/row-level security/)
+  await expect(up(ADMIN, 'red')).rejects.toThrow(/check/)
+  expect(await q(MEMBER, `select color from song_colors where kind = 'own'`)).toEqual([{ color: '#123abc' }])
+  expect(await q(MEMBER, 'select is_cover from songs')).toEqual([{ is_cover: null }])
 })

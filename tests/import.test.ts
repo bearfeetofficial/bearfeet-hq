@@ -4,7 +4,7 @@ import { tabTexts } from '../src/utils/docTabs'
 import { cleanText, findFacts, nameToSong, parseSetlist, planImport, pullFacts, suggest, titleKey } from '../src/utils/songImport'
 
 const DOC = 'application/vnd.google-apps.document'
-const song = (title: string, extra: Partial<Song> = {}): Song => ({ id: `id-${title}`, title, artist: null, musical_key: null, bpm: null, duration_seconds: null, structure: null, lyrics: null, audio_url: null, doc_url: null, notes: null, ...extra })
+const song = (title: string, extra: Partial<Song> = {}): Song => ({ id: `id-${title}`, title, artist: null, musical_key: null, bpm: null, duration_seconds: null, structure: null, lyrics: null, audio_url: null, doc_url: null, notes: null, is_cover: null, ...extra })
 
 it('recognises the same song in different file names', () => {
   for (const n of ['Jolene', 'jolene (live).mp3', 'Jolène - chords.docx', 'JOLENE lyrics v2.pdf']) expect(titleKey(n)).toBe('jolene')
