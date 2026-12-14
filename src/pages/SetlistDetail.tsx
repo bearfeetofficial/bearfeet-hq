@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { CopyPlus, GripVertical, ListChecks, Plus, Printer, Trash2 } from 'lucide-react'
+import { CopyPlus, Eye, EyeOff, GripVertical, ListChecks, Plus, Printer, Trash2 } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ColorLegend } from '../components/ColorLegend'
 import { PrintSheet } from '../components/PrintSheet'
@@ -12,7 +12,7 @@ import { useMe } from '../lib/auth'
 import { useColors, useRows, useRun } from '../lib/hooks'
 import { db } from '../lib/supabase'
 import type { MySong, Setlist, SetlistItem, Song } from '../lib/types'
-import { songKind, tint, type ColorKind } from '../utils/colors'
+import { COLOR_LABELS, lineKind, tint, type ColorKind } from '../utils/colors'
 import { duration } from '../utils/format'
 import { facts, numbers, withSongs, type Line } from '../utils/setlist'
 
@@ -22,8 +22,16 @@ const summary = (lines: Line[]) => {
   return [`${songs} song${songs === 1 ? '' : 's'}`, total].filter(Boolean).join(' · ')
 }
 
-const kindOf = (l: Line & { song?: Song }): ColorKind | null => (l.song ? songKind(l.song) : 'note')
-const kindsIn = (lines: (Line & { song?: Song })[]) => (['own', 'cover', 'note'] as const).filter((k) => lines.some((l) => kindOf(l) === k))
+const kindsIn = (lines: (Line & { song?: Song })[]) => (['own', 'cover', 'note'] as const).filter((k) => lines.some((l) => lineKind(l) === k))
+
+/** Colors in setlists, on or off: remembered on this device. */
+function useColorSwitch() {
+  const [on, setOn] = useState(() => localStorage.getItem('setlist-colors') !== 'off')
+  return [on, (next: boolean) => {
+    localStorage.setItem('setlist-colors', next ? 'on' : 'off')
+    setOn(next)
+  }] as const
+}
 
 export default function SetlistDetail() {
   const { id } = useParams()
@@ -43,9 +51,13 @@ export default function SetlistDetail() {
     : <View setlist={setlist} lines={withSongs(items.data, asMine)} onEdit={me.is_admin ? () => setEditing(true) : undefined} />
 }
 
-function View({ setlist, lines, onEdit }: { setlist: Setlist; lines: (Line & { song?: Song })[]; onEdit?: () => void }) {
+function View({ setlist, lines: all, onEdit }: { setlist: Setlist; lines: (Line & { song?: Song })[]; onEdit?: () => void }) {
   const [withLyrics, setWithLyrics] = useState(false)
   const colors = useColors()
+  const [colored, setColored] = useColorSwitch()
+  // Not remembered: a setlist that silently misses songs is worse than an extra click
+  const [hidden, setHidden] = useState<ColorKind[]>([])
+  const lines = all.filter((l) => !hidden.includes(lineKind(l)!))
   const number = numbers(lines)
   const print = (lyrics: boolean) => {
     flushSync(() => setWithLyrics(lyrics))
@@ -60,14 +72,26 @@ function View({ setlist, lines, onEdit }: { setlist: Setlist; lines: (Line & { s
         <PageHeader title={setlist.title} back={{ to: '/setlists', label: 'Setlists' }}>
           {onEdit && <Link className="btn-plain" to="/setlists/matches" state={{ setlist: setlist.id, back: { to: `/setlists/${setlist.id}`, label: setlist.title } }}><ListChecks size={18} aria-hidden /> Check songs for matches</Link>}
           {onEdit && <button className="btn-plain" onClick={onEdit}>Edit</button>}
-          <button className="btn-primary" onClick={() => print(false)}><Printer size={18} aria-hidden /> Print or PDF</button>
+          <button className="btn-primary" disabled={!lines.length} onClick={() => print(false)}><Printer size={18} aria-hidden /> Print or PDF</button>
         </PageHeader>
         {setlist.notes && <p className="mb-5 whitespace-pre-wrap text-bear-muted">{setlist.notes}</p>}
         <Section title="Songs" action={<span className="text-sm text-bear-muted">{summary(lines)}</span>}>
-          <ColorLegend colors={colors} kinds={kindsIn(lines)} />
-          <ol className="grid gap-1.5">
+          <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+            {kindsIn(all).map((k) => {
+              const shown = !hidden.includes(k)
+              return (
+                <button key={k} className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-3 ${shown ? 'border-bear-border' : 'border-dashed border-bear-border text-bear-muted line-through'}`} style={shown && colored ? tint(colors[k]) : undefined}
+                  aria-pressed={shown} aria-label={`Show: ${COLOR_LABELS[k]}`} onClick={() => setHidden(shown ? [...hidden, k] : hidden.filter((x) => x !== k))}>
+                  {shown ? <Eye size={14} aria-hidden /> : <EyeOff size={14} aria-hidden />} {COLOR_LABELS[k]}
+                </button>
+              )
+            })}
+            <label className="ml-auto flex min-h-9 items-center gap-2"><input type="checkbox" className="size-5 accent-bear-amber" checked={colored} onChange={(e) => setColored(e.target.checked)} /> Colors</label>
+          </div>
+          {lines.length < all.length && <p className="mb-3 text-sm text-bear-amber">{all.length - lines.length} line{all.length - lines.length === 1 ? '' : 's'} hidden, also when you print.</p>}
+          <ol className={colored ? 'grid gap-1.5' : 'divide-y divide-bear-border'}>
             {lines.map((l, i) => (
-              <li key={l.id} className="flex items-baseline gap-3 rounded-lg border border-bear-border px-3 py-2.5" style={tint(colors[kindOf(l)!])}>
+              <li key={l.id} className={`flex items-baseline gap-3 py-2.5 ${colored ? 'rounded-lg border border-bear-border px-3' : ''}`} style={colored ? tint(colors[lineKind(l)!]) : undefined}>
                 <span className="w-5 shrink-0 text-right text-sm text-bear-muted tabular-nums">{number[i]}</span>
                 <span className="min-w-0 flex-1">
                   {l.song ? <Link className="font-medium hover:text-bear-amber" to={`/setlists/songs/${l.song.id}?from=${setlist.id}`}>{l.song_title}</Link> : <span className="text-bear-muted italic">{l.song_title}</span>}
@@ -80,7 +104,7 @@ function View({ setlist, lines, onEdit }: { setlist: Setlist; lines: (Line & { s
         </Section>
         {lines.some((l) => l.song?.lyrics || l.song?.structure) && <button className="link text-sm" onClick={() => print(true)}>Print with lyrics and chords, one song per page</button>}
       </div>
-      <PrintSheet title={setlist.title} notes={setlist.notes} lines={lines} withLyrics={withLyrics} />
+      <PrintSheet title={setlist.title} notes={setlist.notes} lines={lines} withLyrics={withLyrics} colors={colored ? colors : null} />
     </>
   )
 }
@@ -94,6 +118,7 @@ function Editor({ setlist, items, songs, onDone }: { setlist: Setlist; items: Se
   const [search, setSearch] = useState('')
   const [newTitle, setNewTitle] = useState<string | null>(null) // null: not saving as a new setlist
   const colors = useColors()
+  const [colored, setColored] = useColorSwitch()
   const lines = withSongs(saved, songs)
   const number = numbers(lines)
   const sensors = useSensors(useSensor(PointerSensor), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }))
@@ -152,13 +177,14 @@ function Editor({ setlist, items, songs, onDone }: { setlist: Setlist; items: Se
         <button className="btn-primary" disabled={busy}>Save</button>
       </PageHeader>
       <Section title="Order" action={<span className="text-sm text-bear-muted">{summary(lines)}</span>}>
-        <ColorLegend colors={colors} kinds={kindsIn(lines)} />
+        <label className="mb-3 flex items-center gap-2 text-sm"><input type="checkbox" className="size-5 accent-bear-amber" checked={colored} onChange={(e) => setColored(e.target.checked)} /> Colors</label>
+        {colored && <ColorLegend colors={colors} kinds={kindsIn(lines)} />}
         {!lines.length && <p className="text-sm text-bear-muted">Choose songs below. Drag them here to change the order.</p>}
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
           <SortableContext items={saved} strategy={verticalListSortingStrategy}>
             <ol className="grid gap-2">
               {lines.map((l, i) => (
-                <LineRow key={l.id} line={l} number={number[i]} color={colors[kindOf(l)!]}
+                <LineRow key={l.id} line={l} number={number[i]} color={colored ? colors[lineKind(l)!] : undefined}
                   onChange={(changes) => setLines(saved.map((x) => (x.id === l.id ? { ...x, ...changes } : x)))}
                   onRemove={() => setLines(saved.filter((x) => x.id !== l.id))} />
               ))}

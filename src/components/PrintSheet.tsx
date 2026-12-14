@@ -1,9 +1,10 @@
 import type { Song } from '../lib/types'
+import { lineKind, tint, type Colors } from '../utils/colors'
 import { duration } from '../utils/format'
 import { facts, numbers, type Line } from '../utils/setlist'
 
 /** The setlist on paper: hidden on screen, the only thing visible when printing. */
-export function PrintSheet({ title, notes, lines, withLyrics }: { title: string; notes: string | null; lines: (Line & { song?: Song })[]; withLyrics: boolean }) {
+export function PrintSheet({ title, notes, lines, withLyrics, colors }: { colors: Colors | null; title: string; notes: string | null; lines: (Line & { song?: Song })[]; withLyrics: boolean }) {
   const total = duration(lines.reduce((sum, l) => sum + (l.duration_seconds ?? 0), 0))
   const number = numbers(lines)
   // Readable from the floor, and still on one page
@@ -15,9 +16,9 @@ export function PrintSheet({ title, notes, lines, withLyrics }: { title: string;
         {total && <span className="text-[11pt]">{total}</span>}
       </header>
       {notes && <p className="mb-4 text-[11pt] whitespace-pre-wrap">{notes}</p>}
-      <ol className={size}>
+      <ol className={size} style={{ printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' }}>
         {lines.map((l, i) => (
-          <li key={l.id} className={`flex break-inside-avoid items-baseline gap-3 py-[0.2em] ${l.song_id ? '' : 'my-[0.2em] border-y border-black/40 italic'}`}>
+          <li key={l.id} className={`flex break-inside-avoid items-baseline gap-3 py-[0.2em] ${l.song_id ? '' : 'italic'} ${colors ? 'my-[0.15em] rounded-md border border-black/20 px-2' : l.song_id ? '' : 'my-[0.2em] border-y border-black/40'}`} style={colors ? tint(colors[lineKind(l)!]) : undefined}>
             <span className="w-[1.6em] shrink-0 text-right tabular-nums">{number[i]}</span>
             <span className="flex-1 font-semibold">
               {l.song_title}
