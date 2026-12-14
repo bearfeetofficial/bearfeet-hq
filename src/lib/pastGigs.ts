@@ -1,10 +1,10 @@
 import { today } from '../utils/format'
 import type { Extracted } from '../utils/extraction'
 import { readMessage } from './extract'
-import { findConversations } from './gmailApi'
+import { conversationsWith, findConversations } from './gmailApi'
 import { markScanned, scannedThreads } from './inquiries'
 import { db } from './supabase'
-import type { BandSettings, Gig } from './types'
+import type { BandSettings, Booker, Gig } from './types'
 
 // Only conversations the band wrote in: that leaves out newsletters and unanswered mail
 const WORDS = '{optreden optredens boeken boeking concert gig booking band gage soundcheck podium festival trouw huwelijk feest trouwfeest ceremonie receptie evenement muziek livemuziek wedding ceremony music mariage fête musique}'
@@ -61,7 +61,7 @@ export const becomesGig = (p: PastGig) => p.agreed && Boolean(p.fields.proposed_
 
 export async function addPastGig(p: PastGig, settings: BandSettings) {
   const f = p.fields
-  await db.rpc('import_bookers', { p_contacts: [{ name: p.name, email: p.email, phone: f.sender_phone, organization: f.organization }] })
+  await db.rpc('import_bookers', { p_contacts: [{ name: p.name, email: p.email, phone: f.sender_phone, organization: f.organization, kind: f.occasion }] })
   if (becomesGig(p)) {
     const venue = f.venue_name ?? f.organization
     await db.insert<Gig>('gigs', {
@@ -82,4 +82,30 @@ export async function addPastGig(p: PastGig, settings: BandSettings) {
     })
   }
   await markScanned([p.thread_id], 'past')
+}
+
+/** How many bookers one click sorts out, as each is a question to the AI. */
+export const KINDS_AT_ONCE = 20
+
+/** Lets the AI read the latest emails with these bookers to see what kind of gig they asked for. */
+export async function findKinds(bookers: Booker[]): Promise<{ sorted: number; aiError: string | null }> {
+  const queue = [...bookers]
+  let sorted = 0
+  let aiError: string | null = null
+  const worker = async () => {
+    for (let b = queue.shift(); b && !aiError; b = queue.shift()) {
+      try {
+        const [c] = (await conversationsWith(b.email!, [], 1)).conversations
+        if (!c) continue
+        const { fields } = await readMessage({ kind: 'past_gig', text: c.text, sent_on: c.sent_on, from: `${c.sender.name} <${c.sender.email}>`, subject: c.subject })
+        if (!fields.occasion) continue
+        await db.update<Booker>('bookers', b.id, { kind: fields.occasion })
+        sorted++
+      } catch (e) {
+        aiError = (e as Error).message
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: 4 }, worker))
+  return { sorted, aiError }
 }

@@ -34,6 +34,8 @@ export type InquiryStatus = 'new' | 'polling' | 'ready_to_reply' | 'accepted' | 
 
 /** A wedding ceremony, or any other gig. Null: not sorted yet. */
 export type GigType = 'wedding' | 'event'
+/** What someone books the band for. */
+export type BookerKind = 'wedding' | 'private' | 'company' | 'public'
 
 export interface Inquiry {
   id: string
@@ -56,6 +58,7 @@ export interface Inquiry {
   venue_address: string | null
   offered_fee: number | null
   event_type: string | null
+  occasion: BookerKind | null
   audience_size: number | null
   gig_size: 'small' | 'medium' | 'large' | null
   bring_pa: boolean | null
@@ -93,6 +96,7 @@ export interface Booker {
   notes: string | null
   last_contacted_at: string | null
   no_contact: boolean
+  kind: BookerKind | null
 }
 
 export type CalendarStatus = 'free' | 'busy' | 'unknown'

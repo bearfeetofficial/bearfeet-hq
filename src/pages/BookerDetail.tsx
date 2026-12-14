@@ -2,13 +2,14 @@ import { useState } from 'react'
 import { Copy, Mail, Phone } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useNavigate, useParams } from 'react-router-dom'
-import { InquiryBadge } from '../components/inquiry'
+import { BookerEmails } from '../components/BookerEmails'
+import { InquiryBadge, KindBadge } from '../components/inquiry'
 import { Badge, Empty, Field, Loading, PageHeader, RowLink, Section, Select, TextArea } from '../components/ui'
 import { useRows, useRun, useSettings } from '../lib/hooks'
 import { db } from '../lib/supabase'
 import type { Booker, Gig, Inquiry, InquiryMessage } from '../lib/types'
 import { bookerHistory } from '../utils/bookers'
-import { euro, shortDate, today } from '../utils/format'
+import { BOOKER_KINDS, euro, shortDate, today } from '../utils/format'
 import { detectLanguage, type Language } from '../utils/language'
 import { contactAgainText } from '../utils/messageTemplates'
 
@@ -33,6 +34,7 @@ export default function BookerDetail() {
   return (
     <>
       <PageHeader title={booker.name} back={{ to: '/bookers', label: 'Bookers' }}>
+        <KindBadge kind={booker.kind} />
         {booker.no_contact && <Badge tone="grey">Don't contact</Badge>}
       </PageHeader>
       <dl className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4 [&_dd]:mt-1 [&_dd]:font-semibold [&_dt]:text-sm [&_dt]:text-bear-muted">
@@ -57,6 +59,7 @@ export default function BookerDetail() {
           {history.upcoming.length + history.played.length + otherRequests.length === 0 && <p className="text-sm text-bear-muted">Nothing yet.</p>}
         </div>
       </Section>
+      {booker.email && <BookerEmails key={booker.email} email={booker.email} />}
       <Profile key={booker.id} booker={booker} />
     </>
   )
@@ -100,9 +103,9 @@ function Profile({ booker }: { booker: Booker }) {
     <Section title="Profile">
       <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => {
         e.preventDefault()
-        const { name, phone, organization, website, address, notes, no_contact } = b
+        const { name, phone, organization, website, address, notes, no_contact, kind } = b
         const email = b.email?.trim().toLowerCase() || null
-        run(() => db.update<Booker>('bookers', booker.id, { name, email, phone, organization, website, address, notes, no_contact }), 'Saved')
+        run(() => db.update<Booker>('bookers', booker.id, { name, email, phone, organization, website, address, notes, no_contact, kind }), 'Saved')
       }}>
         <Field label="Name" required value={b.name} onChange={(v) => setB({ ...b, name: v })} />
         <Field label="Organization" value={b.organization} onChange={set('organization')} />
@@ -110,6 +113,10 @@ function Profile({ booker }: { booker: Booker }) {
         <Field label="Phone" type="tel" value={b.phone} onChange={set('phone')} />
         <Field label="Website" value={b.website} onChange={set('website')} />
         <Field label="Address" value={b.address} onChange={set('address')} />
+        <Select label="Kind of gig" value={b.kind ?? ''} onChange={set('kind')}>
+          <option value="">Not sorted yet</option>
+          {Object.entries(BOOKER_KINDS).map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}
+        </Select>
         <div className="sm:col-span-2">
           <TextArea label="Notes" value={b.notes} onChange={set('notes')} placeholder="Nice people, pays on time, wants a band every summer…" />
         </div>

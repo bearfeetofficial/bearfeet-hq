@@ -20,17 +20,20 @@ export function bookerHistory(booker: Booker, gigs: Gig[], today: string): Booke
   }
 }
 
+/** Nobody marries every year, so weddings are no use for finding new gigs. */
+const mayAsk = (b: Booker) => !b.no_contact && b.kind !== 'wedding'
+
 /** Places you haven't played yet, those you never contacted first. */
 export function notPlayedYet(bookers: Booker[], gigs: Gig[]): Booker[] {
   const booked = new Set(gigs.filter((g) => g.status !== 'cancelled').map((g) => g.booker_id))
-  return bookers.filter((b) => !b.no_contact && !booked.has(b.id)).sort((a, b) => (a.last_contacted_at ?? '').localeCompare(b.last_contacted_at ?? ''))
+  return bookers.filter((b) => mayAsk(b) && !booked.has(b.id)).sort((a, b) => (a.last_contacted_at ?? '').localeCompare(b.last_contacted_at ?? ''))
 }
 
 /** Who to contact first when you need gigs: earlier clients you haven't heard longest, without a gig planned. */
 export function worthContacting(bookers: Booker[], gigs: Gig[], today: string): Booker[] {
   return bookers
     .map((booker) => ({ booker, history: bookerHistory(booker, gigs, today) }))
-    .filter(({ booker, history }) => !booker.no_contact && history.played.length > 0 && history.upcoming.length === 0)
+    .filter(({ booker, history }) => mayAsk(booker) && history.played.length > 0 && history.upcoming.length === 0)
     .sort((a, b) => (a.history.lastContact ?? '').localeCompare(b.history.lastContact ?? ''))
     .map(({ booker }) => booker)
 }

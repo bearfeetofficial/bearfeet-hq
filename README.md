@@ -63,7 +63,8 @@ name of the admin who signs the reply. "Scan my inbox" sends every email that ma
 Settings to the AI, at most 20 per click, and never the same one twice once it is sorted out.
 
 Under Bookers > Add bookers, "Scan old emails" does the same for whole conversations you wrote in, to find
-past gigs. A pasted contact list with column names is read in the browser; any other list goes to the AI.
+past gigs. "Find the kind" under Bookers sends the latest conversation with each booker that has no kind yet, 20 at a time.
+The emails on a booker's page come straight from Gmail: they don't go to the AI and aren't stored. A pasted contact list with column names is read in the browser; any other list goes to the AI.
 
 ### 4. Gmail and Calendar
 

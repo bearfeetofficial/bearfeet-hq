@@ -140,9 +140,9 @@ async function handle(req, url, body) {
       return { contacts: body.text.split('\n').filter((l) => l.trim()).map((l) => ({ organization: l.split(/[,:]/)[0], email: l.match(/\S+@\S+/)?.[0] ?? null, notes: l })) }
     }
     return {
-      is_gig_request: true, gig_type: 'wedding', organizer_name: 'Sofie Maes', organizer_email: 'sofie@example.test', phone: '0470 00 00 00', organization: 'VZW Voorbeeld',
+      is_gig_request: true, outcome: 'not_agreed', gig_type: 'wedding', organizer_name: 'Sofie Maes', organizer_email: 'sofie@example.test', phone: '0470 00 00 00', organization: 'VZW Voorbeeld',
       date: '2027-06-12', start_time: '20:00', end_time: null, venue_name: 'De Schuur', venue_address: 'Dorpsstraat 1, Gent', fee: 750,
-      event_type: 'trouwfeest', audience_size: 80, gig_size: 'small', pa: 'band', details: '2 sets van 45 minuten\nBuiten, tent voorzien',
+      event_type: 'trouwfeest', occasion: 'wedding', audience_size: 80, gig_size: 'small', pa: 'band', details: '2 sets van 45 minuten\nBuiten, tent voorzien',
     }
   }
   if (p === '/functions/v1/reply') return { text: `(Example text: the local version has no AI. Asked for: ${body.kind}, ${body.language}${body.note ? `, ${body.note}` : ''})` }

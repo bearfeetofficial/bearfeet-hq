@@ -103,9 +103,9 @@ export interface Conversation {
 }
 
 /** Whole conversations with someone else, for finding out what came of them. */
-export async function findConversations(query: string, seenThreads: Set<string>): Promise<{ conversations: Conversation[]; skipped: string[]; more: boolean }> {
+export async function findConversations(query: string, seenThreads: Set<string>, count = BATCH): Promise<{ conversations: Conversation[]; skipped: string[]; more: boolean }> {
   const account = await mailbox()
-  const { ids, more } = await nextIds(query, seenThreads, BATCH)
+  const { ids, more } = await nextIds(query, seenThreads, count)
   const threads = await readThreads(ids)
   const conversations: Conversation[] = []
   const skipped: string[] = []
@@ -120,6 +120,10 @@ export async function findConversations(query: string, seenThreads: Set<string>)
   }
   return { conversations, skipped, more }
 }
+
+/** The latest conversations with someone, also those that came in through a contact form and only name their address. */
+export const conversationsWith = (email: string, seenThreads: string[] = [], count = 10) =>
+  findConversations(`"${email.replaceAll('"', '')}"`, new Set(seenThreads), count)
 
 /** One conversation as text, for writing an answer to it. */
 export async function readConversation(threadId: string): Promise<string> {
@@ -167,6 +171,7 @@ function toCandidate(message: GmailMessage, account: string): InquiryCandidate {
     venue_address: null,
     offered_fee: parsed.fee,
     event_type: null,
+    occasion: null,
     audience_size: null,
     gig_size: null,
     bring_pa: null,

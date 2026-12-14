@@ -10,12 +10,12 @@ import { Field, NumberField, Select, TextArea } from './ui'
 export type InquiryDraft = Pick<
   Inquiry,
   | 'sender_name' | 'sender_email' | 'sender_phone' | 'organization' | 'subject' | 'start_time' | 'end_time' | 'venue_name'
-  | 'venue_address' | 'offered_fee' | 'gig_type' | 'event_type' | 'audience_size' | 'gig_size' | 'bring_pa' | 'notes' | 'raw_snippet'
+  | 'venue_address' | 'offered_fee' | 'gig_type' | 'event_type' | 'occasion' | 'audience_size' | 'gig_size' | 'bring_pa' | 'notes' | 'raw_snippet'
 > & { proposed_date: string | null }
 
 const EMPTY: InquiryDraft = {
   sender_name: '', sender_email: '', sender_phone: null, organization: null, subject: null, proposed_date: null,
-  start_time: null, end_time: null, venue_name: null, venue_address: null, offered_fee: null, gig_type: null, event_type: null,
+  start_time: null, end_time: null, venue_name: null, venue_address: null, offered_fee: null, gig_type: null, event_type: null, occasion: null,
   audience_size: null, gig_size: null, bring_pa: null, notes: null, raw_snippet: null,
 }
 

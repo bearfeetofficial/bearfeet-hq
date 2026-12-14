@@ -1,4 +1,4 @@
-import type { GigType } from '../lib/types'
+import type { BookerKind, GigType } from '../lib/types'
 import { format, parseISO } from 'date-fns'
 
 export const longDate = (iso: string) => format(parseISO(iso), 'EEEE d MMMM yyyy')
@@ -21,4 +21,5 @@ export function parseDuration(text: string): number | null {
 }
 
 export const GIG_TYPES: Record<GigType, string> = { wedding: 'Wedding ceremony', event: 'Event' }
+export const BOOKER_KINDS: Record<BookerKind, string> = { wedding: 'Wedding', private: 'Private party', company: 'Company', public: 'Public event or venue' }
 export const MOVE_BACK = 'Move this back to the requests? The gig is removed, with its payouts, set list and notes. The request and everyone\'s answers stay.'

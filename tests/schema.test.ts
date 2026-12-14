@@ -143,6 +143,23 @@ describe('bookers', () => {
     await expect(q(null, 'select import_bookers($1)', [list])).rejects.toThrow(/permission denied/)
   })
 
+  it('fills in the kind of booker once, from a request or a list', async () => {
+    const kind = async (email: string) => (await q(ADMIN, 'select kind from bookers where email = $1', [email]))[0].kind
+    const ask = (email: string, occasion: string | null, type: string | null = null) =>
+      q(ADMIN, `insert into gig_inquiries (sender_name, sender_email, proposed_date, occasion, gig_type) values ('X', $1, '2027-08-01', $2, $3) returning id`, [email, occasion, type])
+    await ask('bar@test.dev', 'public')
+    await ask('bar@test.dev', 'private')
+    expect(await kind('bar@test.dev')).toBe('public')
+    const [{ id }] = await ask('lot@test.dev', null)
+    expect(await kind('lot@test.dev')).toBeNull()
+    await q(ADMIN, `update gig_inquiries set gig_type = 'wedding' where id = $1`, [id])
+    expect(await kind('lot@test.dev')).toBe('wedding')
+    await q(ADMIN, `update bookers set kind = 'company' where email = 'lot@test.dev'`)
+    await q(ADMIN, `update gig_inquiries set notes = 'x' where id = $1`, [id])
+    await q(ADMIN, `select import_bookers('[{"email":"lot@test.dev","kind":"wedding"},{"email":"new@test.dev","kind":"wedding"}]')`)
+    expect([await kind('lot@test.dev'), await kind('new@test.dev')]).toEqual(['company', 'wedding'])
+  })
+
   it('leaves the logistics empty when nothing is known', async () => {
     await q(ADMIN, 'select confirm_inquiry((select id from gig_inquiries))')
     expect(await q(ADMIN, 'select logistics_notes from gigs')).toEqual([{ logistics_notes: null }])

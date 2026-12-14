@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { FileUp, MailSearch } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useNavigate } from 'react-router-dom'
-import { GmailLink } from '../components/inquiry'
+import { GmailLink, KindBadge } from '../components/inquiry'
 import { Badge, Empty, Loading, PageHeader, Section, Select, TextArea } from '../components/ui'
 import { useMe } from '../lib/auth'
 import { readContacts } from '../lib/extract'
@@ -13,7 +13,7 @@ import { addPastGig, becomesGig, scanPastGigs, type PastGig } from '../lib/pastG
 import { db } from '../lib/supabase'
 import type { Gig } from '../lib/types'
 import { contactsFromTable, type Contact } from '../utils/contacts'
-import { euro, shortDate } from '../utils/format'
+import { euro, shortDate, today } from '../utils/format'
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
@@ -159,7 +159,7 @@ function PastGigs() {
 
   return (
     <Section title="Find past gigs in your email">
-      <p className="mb-4 text-sm text-bear-muted">The AI reads old conversations you took part in, 20 at a time, and lists the gigs and who booked them. Nothing is saved until you add it.</p>
+      <p className="mb-4 text-sm text-bear-muted">The AI reads old conversations you took part in, 20 at a time, and lists the gigs, what kind they were and who booked them. Nothing is saved until you add it. New requests don't come from here: use Check my email under Requests for those.</p>
       <div className="flex flex-wrap items-end gap-3">
         <div className="w-44">
           <Select label="How far back" value={years} onChange={setYears} disabled={busy}>
@@ -179,9 +179,12 @@ function PastGigs() {
                 <Tick checked={on.has(p)} onChange={() => setOn(toggled(on, p))}
                   title={[p.fields.venue_name ?? p.fields.organization ?? p.fields.event_type ?? p.subject, p.fields.proposed_date && shortDate(p.fields.proposed_date)].filter(Boolean).join(' · ')}
                   lines={[[p.name, p.email].join(' · '), [p.fields.offered_fee && euro(p.fields.offered_fee), p.fields.venue_address].filter(Boolean).join(' · ')]}>
+                  <span className="mt-2 flex flex-wrap gap-1">
+                  <KindBadge kind={p.fields.occasion} />
                   {isDouble(p, found) ? <Badge tone="amber">Same date twice</Badge>
                     : becomesGig(p) ? <Badge tone="green">Gig and booker</Badge>
-                    : <Badge tone="grey">{p.agreed ? 'No date, booker only' : 'Did not happen, booker only'}</Badge>}
+                    : <Badge tone="grey">{p.agreed ? 'No date, booker only' : (p.fields.proposed_date ?? '') >= today() ? 'Not agreed yet, booker only' : 'Did not happen, booker only'}</Badge>}
+                  </span>
                 </Tick>
                 <details className="mb-3 ml-8 text-sm">
                   <summary className="text-bear-muted">Read the emails</summary>
@@ -214,8 +217,8 @@ function Tick({ checked, onChange, title, lines, children }: { checked: boolean;
       <span className="min-w-0 flex-1">
         <span className="block font-medium break-words">{title}</span>
         {lines.filter(Boolean).map((l, i) => <span key={i} className="block text-sm break-words whitespace-pre-wrap text-bear-muted">{l}</span>)}
+        {children}
       </span>
-      {children}
     </label>
   )
 }

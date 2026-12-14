@@ -13,6 +13,7 @@ const FIELDS = `Fill in only what the message says or clearly implies, and use n
 - venue_name: the name of the place, such as a hall, bar or castle, also when that is all the message gives. A name alone is not an address.
 - venue_address: as complete as the message gives it, including the town.
 - event_type: a few words in the language of the message, such as "trouwfeest" or "zomerbar".
+- occasion: "wedding" for anything at or around a wedding, the party included. "private" for someone's own party, such as a birthday, anniversary, communion or garden party. "company" for a staff party or another event of a business. "public" for an event people can come to or a place that puts on music, such as a bar, venue, festival, town, school or association. Use "unknown" when nothing points to one.
 - gig_size: small for up to about 100 guests or an intimate setting, medium for about 100 to 400, large for more or a festival. Use "unknown" when nothing points to a size.
 - pa: "band" if the band has to bring the sound system, "venue" if it is provided, otherwise "unknown".
 - details: anything else worth knowing, in short lines in the language of the message: other possible dates, number and length of sets, arrival and soundcheck, indoors or outdoors, power, parking, food, style wishes, questions they ask. Null if there is nothing.`
@@ -67,6 +68,7 @@ const details = {
   venue_address: text(),
   fee: { type: ['number', 'null'] },
   event_type: text(),
+  occasion: { type: 'string', enum: ['wedding', 'private', 'company', 'public', 'unknown'] },
   audience_size: { type: ['integer', 'null'] },
   gig_size: { type: 'string', enum: ['small', 'medium', 'large', 'unknown'] },
   pa: { type: 'string', enum: ['band', 'venue', 'unknown'] },

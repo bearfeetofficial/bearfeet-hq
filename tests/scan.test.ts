@@ -1,8 +1,8 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { BATCH } from '../src/lib/gmailApi'
 import { scanInbox, syncReplies } from '../src/lib/inquiries'
-import { addPastGig, scanPastGigs } from '../src/lib/pastGigs'
-import type { BandSettings, Inquiry } from '../src/lib/types'
+import { addPastGig, findKinds, scanPastGigs } from '../src/lib/pastGigs'
+import type { BandSettings, Booker, Inquiry } from '../src/lib/types'
 
 const fake = vi.hoisted(() => ({ googleFetch: vi.fn(), callFunction: vi.fn(), list: vi.fn(), upsert: vi.fn(), insert: vi.fn(), update: vi.fn(), rpc: vi.fn() }))
 vi.mock('../src/lib/googleAuth', () => ({ googleFetch: fake.googleFetch, GoogleError: Error }))
@@ -137,4 +137,14 @@ it('sees who wrote last about each request', async () => {
     ['gig_inquiries', 'waiting', { last_sent_at: at(2), last_received_at: at(1) }],
   ])
   expect(fake.googleFetch).toHaveBeenCalledTimes(5) // the mailbox and four conversations
+})
+
+it('sorts out bookers by their latest conversation, and leaves the unclear ones', async () => {
+  inbox = ['gig1', 'gig2']
+  const bookers = ['wed', 'vague'].map((id) => ({ id, email: `${id}@x.be` })) as Booker[]
+  fake.callFunction.mockResolvedValueOnce({ outcome: 'agreed', occasion: 'wedding' }).mockResolvedValueOnce({ outcome: 'not_a_gig', occasion: 'unknown' })
+  expect(await findKinds(bookers)).toEqual({ sorted: 1, aiError: null })
+  expect(fake.callFunction).toHaveBeenCalledTimes(2)
+  expect(fake.update.mock.calls).toEqual([['bookers', expect.any(String), { kind: 'wedding' }]])
+  expect(fake.googleFetch.mock.calls.map(([u]) => new URL(u).searchParams.get('q')).filter(Boolean)).toEqual(['"wed@x.be"', '"vague@x.be"'])
 })

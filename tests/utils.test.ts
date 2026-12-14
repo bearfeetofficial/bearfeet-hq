@@ -112,8 +112,8 @@ describe('bookers', () => {
   })
 
   it('suggests earlier clients, longest ago first', () => {
-    const bookers = [booker('recent'), booker('old'), booker('called', { last_contacted_at: '2026-12-01' }), booker('planned'), booker('never'), booker('stop', { no_contact: true })]
-    const gigs = [gig('recent', '2026-09-01'), gig('old', '2024-09-01'), gig('called', '2023-01-01'), gig('planned', '2023-01-01'), gig('planned', '2027-01-01'), gig('stop', '2023-01-01')]
+    const bookers = [booker('recent'), booker('old'), booker('called', { last_contacted_at: '2026-12-01' }), booker('planned'), booker('never'), booker('stop', { no_contact: true }), booker('couple', { kind: 'wedding' })]
+    const gigs = [gig('recent', '2026-09-01'), gig('old', '2024-09-01'), gig('called', '2023-01-01'), gig('planned', '2023-01-01'), gig('planned', '2027-01-01'), gig('stop', '2023-01-01'), gig('couple', '2023-01-01')]
     expect(worthContacting(bookers, gigs, now).map((b) => b.id)).toEqual(['old', 'recent', 'called'])
   })
 })
@@ -121,7 +121,7 @@ describe('bookers', () => {
 it('lists places without a gig, never contacted first', () => {
   const b = (id: string, last_contacted_at: string | null = null, no_contact = false) => ({ id, last_contacted_at, no_contact }) as Booker
   const gigs = [{ booker_id: 'played', status: 'completed' }, { booker_id: 'cancelled', status: 'cancelled' }] as Gig[]
-  expect(notPlayedYet([b('called', '2026-01-01'), b('played'), b('cancelled'), b('stop', null, true)], gigs).map((x) => x.id)).toEqual(['cancelled', 'called'])
+  expect(notPlayedYet([b('called', '2026-01-01'), b('played'), b('cancelled'), b('stop', null, true), { ...b('couple'), kind: 'wedding' }], gigs).map((x) => x.id)).toEqual(['cancelled', 'called'])
 })
 
 describe('contact lists', () => {

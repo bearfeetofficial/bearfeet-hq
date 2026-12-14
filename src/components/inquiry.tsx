@@ -1,9 +1,9 @@
 import { ExternalLink, MailSearch } from 'lucide-react'
 import { gmailLink } from '../lib/gmailApi'
 import { useMailbox } from '../lib/mailbox'
-import type { GigType, Inquiry, InquiryStatus } from '../lib/types'
+import type { BookerKind, GigType, Inquiry, InquiryStatus } from '../lib/types'
 import { conversation } from '../utils/conversation'
-import { GIG_TYPES, shortDate } from '../utils/format'
+import { BOOKER_KINDS, GIG_TYPES, shortDate } from '../utils/format'
 import { Badge, type Tone } from './ui'
 
 const STATUS: Record<InquiryStatus, { label: string; tone: Tone }> = {
@@ -21,6 +21,10 @@ export function InquiryBadge({ status }: { status: InquiryStatus }) {
 
 export function GigTypeBadge({ type }: { type: GigType | null }) {
   return type && <Badge tone={type === 'wedding' ? 'amber' : 'blue'}>{GIG_TYPES[type]}</Badge>
+}
+
+export function KindBadge({ kind }: { kind: BookerKind | null | undefined }) {
+  return kind && <Badge tone={kind === 'wedding' ? 'amber' : 'blue'}>{BOOKER_KINDS[kind]}</Badge>
 }
 
 /** Only useful to whoever owns the mailbox. */
