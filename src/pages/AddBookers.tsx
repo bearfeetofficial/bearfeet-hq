@@ -3,13 +3,13 @@ import { FileUp, MailSearch } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useNavigate } from 'react-router-dom'
 import { GmailLink, KindBadge } from '../components/inquiry'
-import { Badge, Empty, Loading, PageHeader, Section, Select, TextArea } from '../components/ui'
+import { Badge, Empty, Field, Loading, PageHeader, Section, Select, TextArea } from '../components/ui'
 import { useMe } from '../lib/auth'
 import { readContacts } from '../lib/extract'
 import { isGoogleConfigured, preloadGoogle } from '../lib/googleAuth'
 import { useRows, useRun, useSettings } from '../lib/hooks'
 import { markScanned } from '../lib/inquiries'
-import { addPastGig, becomesGig, scanPastGigs, type PastGig } from '../lib/pastGigs'
+import { addPastGig, becomesGig, scanPastGigs, worthAdding, type PastGig } from '../lib/pastGigs'
 import { db } from '../lib/supabase'
 import type { Gig } from '../lib/types'
 import { contactsFromTable, type Contact } from '../utils/contacts'
@@ -112,11 +112,21 @@ function ImportList() {
   )
 }
 
+const DATES = 'past-gigs-dates'
+function savedDates(): { from: string; until: string } {
+  try {
+    const saved = JSON.parse(localStorage.getItem(DATES) ?? '')
+    return { from: String(saved.from ?? ''), until: String(saved.until ?? '') }
+  } catch {
+    return { from: `${Number(today().slice(0, 4)) - 5}${today().slice(4, 8)}01`, until: '' }
+  }
+}
+
 function PastGigs() {
   const settings = useSettings()
   const gigs = useRows<Gig>('gigs', {}, 'gig_date')
   const { run, busy } = useRun()
-  const [years, setYears] = useState('5')
+  const [{ from, until }, setDates] = useState(savedDates)
   const [found, setFound] = useState<PastGig[]>([])
   const [on, setOn] = useState<Set<PastGig>>(new Set())
   const [more, setMore] = useState(false)
@@ -132,13 +142,20 @@ function PastGigs() {
   const isDouble = (p: PastGig, list: PastGig[]) =>
     becomesGig(p) && ((gigs.data ?? []).some((g) => g.gig_date === p.fields.proposed_date && g.status !== 'cancelled') || list.some((x) => x !== p && becomesGig(x) && x.fields.proposed_date === p.fields.proposed_date))
 
+  const changeDates = (dates: { from: string; until: string }) => {
+    setDates(dates)
+    setMore(false)
+    localStorage.setItem(DATES, JSON.stringify(dates))
+  }
+  const backwards = Boolean(from && until && from > until)
+
   const scan = () =>
     run(async () => {
-      const result = await scanPastGigs(Number(years), found.map((p) => p.thread_id))
+      const result = await scanPastGigs(from, until, found.map((p) => p.thread_id))
       const all = [...found]
       const ticked = new Set(on)
       for (const p of result.found) {
-        if (p.agreed && !isDouble(p, all)) ticked.add(p)
+        if (worthAdding(p) && !isDouble(p, all)) ticked.add(p)
         all.push(p)
       }
       setFound(all)
@@ -169,16 +186,15 @@ function PastGigs() {
     <Section title="Find past gigs in your email">
       <p className="mb-4 text-sm text-bear-muted">The AI reads old conversations you took part in, 20 at a time, and lists the gigs, what kind they were and who booked them. Nothing is saved until you add it. New requests don't come from here: use Check my email under Requests for those.</p>
       <div className="flex flex-wrap items-end gap-3">
-        <div className="w-44">
-          <Select label="How far back" value={years} onChange={setYears} disabled={busy}>
-            <option value="2">2 years</option>
-            <option value="5">5 years</option>
-            <option value="10">10 years</option>
-            <option value="0">Everything</option>
-          </Select>
-        </div>
-        <button className="btn-primary" disabled={busy} onClick={scan}><MailSearch size={16} aria-hidden /> {busy ? 'Working…' : more ? 'Scan the next 20' : 'Scan old emails'}</button>
+        <Field className="w-40" label="From" type="date" disabled={busy} value={from} onChange={(v) => changeDates({ from: v, until })} />
+        <Field className="w-40" label="Until" type="date" disabled={busy} value={until} onChange={(v) => changeDates({ from, until: v })} />
+        <button className="btn-primary" disabled={busy || backwards} onClick={scan}><MailSearch size={16} aria-hidden /> {busy ? 'Working…' : more ? 'Scan the next 20' : 'Scan old emails'}</button>
       </div>
+      <p className="mt-2 text-sm text-bear-muted">
+        {backwards ? 'The first date is after the second one.'
+          : 'This is when the emails were sent, newest first. Leave a date empty for no limit. You can stop and come back any time: what you added or chose never to show again is skipped. Results you did nothing with come back.'}
+      </p>
+      {found.length > 0 && <p className="mt-2 text-sm text-bear-muted">Already ticked: gigs that were agreed, and people whose gig did not happen but who may ask again. Weddings and private parties that did not happen are not.</p>}
       {found.length > 0 && (
         <>
           <ul className="mt-5 divide-y divide-bear-border">

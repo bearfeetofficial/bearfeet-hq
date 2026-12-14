@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { BATCH } from '../src/lib/gmailApi'
 import { scanInbox, syncReplies } from '../src/lib/inquiries'
-import { addPastGig, findKinds, scanPastGigs } from '../src/lib/pastGigs'
+import { addPastGig, findKinds, pastQuery, scanPastGigs, worthAdding, type PastGig } from '../src/lib/pastGigs'
 import type { BandSettings, Booker, Inquiry } from '../src/lib/types'
 
 const fake = vi.hoisted(() => ({ googleFetch: vi.fn(), callFunction: vi.fn(), list: vi.fn(), upsert: vi.fn(), insert: vi.fn(), update: vi.fn(), rpc: vi.fn() }))
@@ -72,7 +72,7 @@ it('finds past gigs in whole conversations and turns them into a gig and a booke
   fake.callFunction.mockImplementation(async (_: string, m: { subject: string }) => ({
     outcome: { gig: 'agreed', declined: 'not_agreed' }[m.subject] ?? 'not_a_gig', organizer_name: 'Sofie', date: '2024-06-05', fee: 500, venue_name: 'De Zaal', organization: 'VZW',
   }))
-  const r = await scanPastGigs(5, [])
+  const r = await scanPastGigs('2020-01-01', '2024-12-31', [])
   expect(r.found.map((p) => [p.thread_id, p.agreed, p.name, p.email])).toEqual([['gig', true, 'Sofie', 'noreply@site.test'], ['declined', false, 'Sofie', 'noreply@site.test']])
   // Each message once, without quotes or drafts
   expect(r.found[0].text).toBe('--- 2026-12-01, Web Form <noreply@site.test>:\nKomen jullie spelen?\n\n--- 2026-12-01, the band:\nGraag!')
@@ -90,7 +90,7 @@ it('finds past gigs in whole conversations and turns them into a gig and a booke
 it('keeps unread conversations for later when the AI stops', async () => {
   inbox = ['gig1', 'gig2']
   fake.callFunction.mockRejectedValue(new Error('No credit'))
-  expect(await scanPastGigs(0, [])).toMatchObject({ found: [], other: 0, more: true, aiError: 'No credit' })
+  expect(await scanPastGigs('', '', [])).toMatchObject({ found: [], other: 0, more: true, aiError: 'No credit' })
   expect(fake.upsert).not.toHaveBeenCalled()
 })
 
@@ -147,4 +147,14 @@ it('sorts out bookers by their latest conversation, and leaves the unclear ones'
   expect(fake.callFunction).toHaveBeenCalledTimes(2)
   expect(fake.update.mock.calls).toEqual([['bookers', expect.any(String), { kind: 'wedding' }]])
   expect(fake.googleFetch.mock.calls.map(([u]) => new URL(u).searchParams.get('q')).filter(Boolean)).toEqual(['"wed@x.be"', '"vague@x.be"'])
+})
+
+it('searches between two dates, both included, or without a limit', () => {
+  expect(pastQuery('2023-01-01', '2023-12-31')).toMatch(/} after:2023\/01\/01 before:2024\/01\/01$/)
+  expect(pastQuery('', '')).toMatch(/}$/)
+})
+
+it('suggests people whose gig did not happen, except for weddings and private parties', () => {
+  const p = (agreed: boolean, occasion?: string) => worthAdding({ agreed, fields: { occasion } } as PastGig)
+  expect([p(false, 'public'), p(false, 'company'), p(false), p(false, 'wedding'), p(false, 'private'), p(true, 'wedding')]).toEqual([true, true, true, false, false, true])
 })

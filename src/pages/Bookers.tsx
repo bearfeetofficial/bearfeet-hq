@@ -8,7 +8,7 @@ import { connectGoogle, isGoogleConfigured, preloadGoogle } from '../lib/googleA
 import { useRows, useRun } from '../lib/hooks'
 import { findKinds, KINDS_AT_ONCE } from '../lib/pastGigs'
 import type { Booker, Gig } from '../lib/types'
-import { bookerHistory, notPlayedYet, worthContacting } from '../utils/bookers'
+import { bookerHistory, isOneOff, notPlayedYet, worthContacting } from '../utils/bookers'
 import { BOOKER_KINDS, euro, shortDate, today } from '../utils/format'
 
 export default function Bookers() {
@@ -41,20 +41,20 @@ export default function Bookers() {
   const tab = (v: typeof view, label: string) => (
     <button className={`btn ${view === v ? 'bg-bear-bg4' : 'text-bear-muted'}`} aria-pressed={view === v} onClick={() => {
       setView(v)
-      if (v !== 'all' && kind === 'wedding') setKind('')
+      if (v !== 'all' && isOneOff(kind)) setKind('')
     }}>{label}</button>
   )
   return (
     <>
       <PageHeader title="Bookers"><Link className="btn-plain" to="/bookers/add"><Plus size={18} aria-hidden /> Add bookers</Link></PageHeader>
       <div className="mb-4 flex flex-wrap gap-1">{tab('all', 'All')}{tab('contact', 'Contact again')}{tab('new', 'Not played yet')}</div>
-      {view === 'contact' && <p className="mb-4 text-sm text-bear-muted">You played for them before and have nothing planned now. Longest ago first. Weddings are left out.</p>}
-      {view === 'new' && <p className="mb-4 text-sm text-bear-muted">No gig with them so far. The ones you never contacted come first. Weddings are left out.</p>}
+      {view === 'contact' && <p className="mb-4 text-sm text-bear-muted">You played for them before and have nothing planned now. Longest ago first. Weddings and private parties are left out.</p>}
+      {view === 'new' && <p className="mb-4 text-sm text-bear-muted">No gig with them so far. The ones you never contacted come first. Weddings and private parties are left out.</p>}
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <div className="w-56">
           <Select label="Kind of gig" value={kind} onChange={setKind}>
             <option value="">All kinds</option>
-            {Object.entries(BOOKER_KINDS).filter(([k]) => view === 'all' || k !== 'wedding').map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+            {Object.entries(BOOKER_KINDS).filter(([k]) => view === 'all' || !isOneOff(k)).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
             <option value="none">Not sorted yet</option>
           </Select>
         </div>

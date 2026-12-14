@@ -1,4 +1,4 @@
-import type { Booker, Gig } from '../lib/types'
+import type { Booker, BookerKind, Gig } from '../lib/types'
 
 export interface BookerHistory {
   played: Gig[] // latest first
@@ -20,8 +20,9 @@ export function bookerHistory(booker: Booker, gigs: Gig[], today: string): Booke
   }
 }
 
-/** Nobody marries every year, so weddings are no use for finding new gigs. */
-const mayAsk = (b: Booker) => !b.no_contact && b.kind !== 'wedding'
+/** People who need a band once, for their wedding or own party, are no use for finding new gigs. */
+export const isOneOff = (kind: BookerKind | string | null | undefined) => kind === 'wedding' || kind === 'private'
+const mayAsk = (b: Booker) => !b.no_contact && !isOneOff(b.kind)
 
 /** Places you haven't played yet, those you never contacted first. */
 export function notPlayedYet(bookers: Booker[], gigs: Gig[]): Booker[] {

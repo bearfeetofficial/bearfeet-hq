@@ -1,4 +1,6 @@
+import { addDays, format, parseISO } from 'date-fns'
 import { today } from '../utils/format'
+import { isOneOff } from '../utils/bookers'
 import type { Extracted } from '../utils/extraction'
 import { readMessage } from './extract'
 import { conversationsWith, findConversations } from './gmailApi'
@@ -8,7 +10,9 @@ import type { BandSettings, Booker, Gig } from './types'
 
 // Only conversations the band wrote in: that leaves out newsletters and unanswered mail
 const WORDS = '{optreden optredens boeken boeking concert gig booking band gage soundcheck podium festival trouw huwelijk feest trouwfeest ceremonie receptie evenement muziek livemuziek wedding ceremony music mariage fête musique}'
-export const pastQuery = (years: number) => `from:me ${WORDS}${years ? ` newer_than:${years}y` : ''}`
+/** Both dates count, and either can be left out. Gmail itself stops the day before `before`. */
+export const pastQuery = (from: string, until: string) =>
+  [`from:me ${WORDS}`, from && `after:${from.replaceAll('-', '/')}`, until && `before:${format(addDays(parseISO(until), 1), 'yyyy/MM/dd')}`].filter(Boolean).join(' ')
 
 export interface PastGig {
   thread_id: string
@@ -29,8 +33,8 @@ export interface PastScan {
 }
 
 /** Reads the next batch of old conversations and keeps the ones about a gig. */
-export async function scanPastGigs(years: number, skip: string[]): Promise<PastScan> {
-  const { conversations, skipped, more } = await findConversations(pastQuery(years), new Set([...skip, ...(await scannedThreads('past'))]))
+export async function scanPastGigs(from: string, until: string, skip: string[]): Promise<PastScan> {
+  const { conversations, skipped, more } = await findConversations(pastQuery(from, until), new Set([...skip, ...(await scannedThreads('past'))]))
   const unrelated = [...skipped]
   const queue = [...conversations]
   const found = new Map<string, PastGig>()
@@ -58,6 +62,9 @@ export async function scanPastGigs(years: number, skip: string[]): Promise<PastS
 
 /** A gig needs a date; without one only the booker is added. */
 export const becomesGig = (p: PastGig) => p.agreed && Boolean(p.fields.proposed_date)
+
+/** Whether to suggest adding it: every gig that was agreed, and otherwise the people who may well ask again. */
+export const worthAdding = (p: PastGig) => p.agreed || !isOneOff(p.fields.occasion)
 
 export async function addPastGig(p: PastGig, settings: BandSettings) {
   const f = p.fields
