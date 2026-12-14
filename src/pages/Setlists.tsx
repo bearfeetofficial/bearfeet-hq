@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { ListChecks } from 'lucide-react'
+import { FolderInput, ListChecks } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { SetlistTabs } from '../components/SetlistTabs'
 import { Empty, Field, Loading, PageHeader, RowLink } from '../components/ui'
 import { useMe } from '../lib/auth'
+import { isGoogleConfigured } from '../lib/googleAuth'
 import { useRows, useRun } from '../lib/hooks'
 import { db } from '../lib/supabase'
 import type { Setlist, SetlistItem, Song } from '../lib/types'
@@ -22,6 +23,7 @@ export default function Setlists() {
   return (
     <>
       <PageHeader title="Setlists">
+        {me.is_admin && isGoogleConfigured && <Link className="btn-plain" to="/setlists/import" state={{ back: { to: '/setlists', label: 'Setlists' } }}><FolderInput size={18} aria-hidden /> Import from Google Drive</Link>}
         {me.is_admin && !!setlists.data?.length && <Link className="btn-plain" to="/setlists/matches" state={{ back: { to: '/setlists', label: 'Setlists' } }}><ListChecks size={18} aria-hidden /> Check songs for matches</Link>}
       </PageHeader>
       <SetlistTabs />

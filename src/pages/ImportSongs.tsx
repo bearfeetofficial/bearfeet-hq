@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { FolderInput } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Empty, Field, Loading, NumberField, PageHeader, Section, Select } from '../components/ui'
 import { pickFiles, preloadPicker, readText, type DriveFile } from '../lib/driveApi'
 import { isGoogleConfigured, preloadGoogle } from '../lib/googleAuth'
@@ -30,6 +30,7 @@ export default function ImportSongs() {
   const library = useRows<Song>('songs', {}, 'title')
   const setlists = useRows<Setlist>('setlists', {}, 'title')
   const navigate = useNavigate()
+  const back = (useLocation().state as { back?: { to: string; label: string } } | null)?.back ?? { to: '/setlists/songs', label: 'Songs' }
   const { run, busy } = useRun()
   const [docs, setDocs] = useState<ImportDoc[]>([])
   const [sounds, setSounds] = useState<ImportSound[]>([])
@@ -102,7 +103,7 @@ export default function ImportSongs() {
 
   return (
     <>
-      <PageHeader title="Import from Google Drive" back={{ to: '/setlists/songs', label: 'Songs' }}>
+      <PageHeader title="Import from Google Drive" back={back}>
         <button className={total ? 'btn-plain' : 'btn-primary'} disabled={busy || reading} onClick={choose}><FolderInput size={18} aria-hidden /> {reading ? 'Working…' : docs.length + sounds.length ? 'Choose more files' : 'Choose files'}</button>
       </PageHeader>
       {!docs.length && !sounds.length && (
@@ -196,7 +197,7 @@ export default function ImportSongs() {
       {docs.length + sounds.length > 0 && (
         <div className="mt-5 flex flex-wrap items-center gap-3">
           <button className="btn-primary" disabled={busy || reading || !total} onClick={async () => {
-            if (await run(() => save(plan), 'Imported')) navigate(plan.create.length + plan.update.length ? '/setlists/songs' : '/setlists')
+            if (await run(() => save(plan), 'Imported')) navigate(plan.setlists.length ? '/setlists' : '/setlists/songs')
           }}>{busy ? 'Saving…' : 'Save'}</button>
           <p className="text-sm text-bear-muted">
             {[plan.create.length && count(plan.create.length, 'new song'), plan.update.length && `${count(plan.update.length, 'song')} completed`, plan.setlists.length && count(plan.setlists.length, 'setlist')].filter(Boolean).join(', ') || 'Nothing new to save'}
