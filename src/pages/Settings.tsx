@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { FileUp, LogOut, Plus } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { AppVersion } from '../components/AppVersion'
 import { Badge, Field, Loading, NumberField, PageHeader, Section, TextArea } from '../components/ui'
 import { useMe } from '../lib/auth'
 import { useMembers, useRows, useRun, useSettings } from '../lib/hooks'
@@ -48,6 +49,7 @@ export default function Settings() {
       {settings && <BandForm settings={settings} />}
       {me.is_admin && <WeddingFileForm />}
       <PasswordForm />
+      <AppVersion />
     </>
   )
 }
