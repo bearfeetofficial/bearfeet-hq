@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { GripVertical, Plus, Printer, Trash2 } from 'lucide-react'
+import { GripVertical, ListChecks, Plus, Printer, Trash2 } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { PrintSheet } from '../components/PrintSheet'
 import { Empty, Field, Loading, PageHeader, Section, TextArea } from '../components/ui'
@@ -52,6 +52,7 @@ function View({ setlist, lines, onEdit }: { setlist: Setlist; lines: (Line & { s
     <>
       <div className="print:hidden">
         <PageHeader title={setlist.title} back={{ to: '/setlists', label: 'Setlists' }}>
+          {onEdit && <Link className="btn-plain" to="/setlists/matches" state={{ setlist: setlist.id, back: { to: `/setlists/${setlist.id}`, label: setlist.title } }}><ListChecks size={18} aria-hidden /> Check songs for matches</Link>}
           {onEdit && <button className="btn-plain" onClick={onEdit}>Edit</button>}
           <button className="btn-primary" onClick={() => print(false)}><Printer size={18} aria-hidden /> Print or PDF</button>
         </PageHeader>

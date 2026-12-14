@@ -236,6 +236,12 @@ export const knownSongs = (docs: ImportDoc[], sounds: ImportSound[], library: So
 export const setlistLines = (doc: ImportDoc, known: Titled[]) =>
   parseSetlist(doc.text ?? '', doc.title, known, isCsv(doc.file)).map((l, i) => ({ ...l, use: doc.lineUse[i] ?? l.use }))
 
+/** Played differently than the song says: worth a note, the song itself stays as it is. */
+export function withOwnWay(song: Pick<Song, 'musical_key' | 'bpm'>, { musical_key, bpm }: Pick<Song, 'musical_key' | 'bpm'>, notes: string | null) {
+  const own = song.musical_key && (pullFacts(song.musical_key).musical_key ?? song.musical_key)
+  return [notes, own && musical_key && musical_key !== own && `In ${musical_key}`, song.bpm && bpm && bpm !== song.bpm && `${bpm} bpm`].filter(Boolean).join(', ') || null
+}
+
 type Item = Pick<SetlistItem, 'song_id' | 'song_title' | 'musical_key' | 'bpm' | 'duration_seconds' | 'performance_notes'>
 export interface ImportPlan {
   create: Song[]
@@ -299,14 +305,8 @@ export function planImport(docs: ImportDoc[], sounds: ImportSound[], library: So
       title: l.title,
       items: l.lines.map(({ entry, text, notes: written, musical_key, bpm }) => {
         const s = entry && { ...entry.song, ...entry.changes }
-        // Played differently than the song says: worth a note, the song itself stays as it is
-        const own = s?.musical_key && pullFacts(s.musical_key)
-        const notes = [
-          written,
-          own && musical_key && musical_key !== (own.musical_key ?? s.musical_key) && `In ${musical_key}`,
-          s?.bpm && bpm && bpm !== s.bpm && `${bpm} bpm`,
-        ].filter(Boolean).join(', ') || null
-        return { song_id: s?.id ?? null, song_title: s?.title ?? text, musical_key: s?.musical_key ?? null, bpm: s?.bpm ?? null, duration_seconds: s?.duration_seconds ?? null, performance_notes: s ? notes : null }
+        const notes = s ? withOwnWay(s, { musical_key, bpm }, written) : null
+        return { song_id: s?.id ?? null, song_title: s?.title ?? text, musical_key: s?.musical_key ?? null, bpm: s?.bpm ?? null, duration_seconds: s?.duration_seconds ?? null, performance_notes: notes }
       }),
     })),
   }

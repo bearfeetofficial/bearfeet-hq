@@ -40,6 +40,7 @@ export default function SongDetail() {
   return (
     <>
       <PageHeader title={song.title} back={setlist ? { to: `/setlists/${setlist.id}`, label: setlist.title } : { to: '/setlists/songs', label: 'Songs' }}>
+        {me.is_admin && !editing && <Link className="btn-plain" to="/setlists/matches" state={{ songs: [song.id], back: { to: `/setlists/songs/${song.id}`, label: song.title } }}>Check setlists for matches</Link>}
         {me.is_admin && !editing && <button className="btn-plain" onClick={() => setEditing(true)}>Edit</button>}
       </PageHeader>
       {editing ? <SongForm song={song} onDone={() => setEditing(false)} /> : (

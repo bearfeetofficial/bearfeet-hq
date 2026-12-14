@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { ListChecks } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
 import { SetlistTabs } from '../components/SetlistTabs'
 import { Empty, Field, Loading, PageHeader, RowLink } from '../components/ui'
 import { useMe } from '../lib/auth'
@@ -20,7 +21,9 @@ export default function Setlists() {
   if (setlists.isPending) return <Loading />
   return (
     <>
-      <PageHeader title="Setlists" />
+      <PageHeader title="Setlists">
+        {me.is_admin && !!setlists.data?.length && <Link className="btn-plain" to="/setlists/matches" state={{ back: { to: '/setlists', label: 'Setlists' } }}><ListChecks size={18} aria-hidden /> Check songs for matches</Link>}
+      </PageHeader>
       <SetlistTabs />
       {me.is_admin && <form className="mb-6 flex items-end gap-2" onSubmit={(e) => {
         e.preventDefault()

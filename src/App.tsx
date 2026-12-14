@@ -16,6 +16,7 @@ import GigDetail from './pages/GigDetail'
 import GigView from './pages/GigView'
 import GigsList from './pages/GigsList'
 import ImportSongs from './pages/ImportSongs'
+import Matches from './pages/Matches'
 import Inquiries from './pages/Inquiries'
 import InquiryDetail from './pages/InquiryDetail'
 import Login from './pages/Login'
@@ -99,6 +100,7 @@ function PrivateApp({ authError }: { authError: string | null }) {
                 <Route path="bookers/add" element={<AddBookers />} />
                 <Route path="bookers/:id" element={<BookerDetail />} />
                 <Route path="setlists/import" element={<ImportSongs />} />
+                <Route path="setlists/matches" element={<Matches />} />
               </>
             )}
             <Route path="gigs" element={<GigsList />} />
