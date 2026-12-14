@@ -13,7 +13,7 @@ import { addPastGig, becomesGig, scanPastGigs, type PastGig } from '../lib/pastG
 import { db } from '../lib/supabase'
 import type { Gig } from '../lib/types'
 import { contactsFromTable, type Contact } from '../utils/contacts'
-import { euro, shortDate, today } from '../utils/format'
+import { BOOKER_KINDS, euro, shortDate, today } from '../utils/format'
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
@@ -35,6 +35,7 @@ function ImportList() {
   const [text, setText] = useState('')
   const [contacts, setContacts] = useState<Contact[] | null>(null)
   const [off, setOff] = useState<Set<Contact>>(new Set())
+  const [kind, setKind] = useState('')
 
   const read = () =>
     run(async () => {
@@ -60,7 +61,7 @@ function ImportList() {
   const chosen = contacts?.filter((c) => !off.has(c)) ?? []
   const save = () =>
     run(async () => {
-      const added = await db.rpc<number>('import_bookers', { p_contacts: chosen })
+      const added = await db.rpc<number>('import_bookers', { p_contacts: chosen.map((c) => ({ ...c, kind: kind || null })) })
       const known = chosen.length - added
       toast.success([`${plural(added, 'booker')} added`, known > 0 && `${known} already known`].filter(Boolean).join(', '))
       navigate('/bookers')
@@ -86,6 +87,13 @@ function ImportList() {
       ) : (
         <>
           <p className="mb-4 text-sm text-bear-muted">{plural(contacts.length, 'contact')} found. Untick the ones you don't want. Bookers you already have keep their details.</p>
+          <div className="mb-4 max-w-72">
+            <Select label="Kind of gig for this whole list" value={kind} onChange={setKind}>
+              <option value="">Don't fill in</option>
+              {Object.entries(BOOKER_KINDS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+            </Select>
+            <p className="mt-1 text-sm text-bear-muted">Also fills it in for bookers you already have without a kind.</p>
+          </div>
           <ul className="max-h-[28rem] divide-y divide-bear-border overflow-y-auto">
             {contacts.map((c, i) => (
               <li key={i}>
