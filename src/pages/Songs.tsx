@@ -4,17 +4,29 @@ import toast from 'react-hot-toast'
 import { Link, useNavigate } from 'react-router-dom'
 import { ColorLegend } from '../components/ColorLegend'
 import { SetlistTabs } from '../components/SetlistTabs'
-import { Empty, Field, Loading, PageHeader, RowLink, Section, TextArea } from '../components/ui'
+import { Empty, Field, Loading, PageHeader, RowLink, Section, Select, TextArea } from '../components/ui'
 import { useMe } from '../lib/auth'
 import { isGoogleConfigured } from '../lib/googleAuth'
 import { useBandName, useColors, useRows, useRun } from '../lib/hooks'
 import { db } from '../lib/supabase'
 import type { SetlistItem, Song } from '../lib/types'
-import { songKind, tint } from '../utils/colors'
+import { COLOR_LABELS, songKind, tint, type ColorKind } from '../utils/colors'
 import { isBand, markOwn } from '../utils/ownSongs'
+import { ALL_SONGS, choices, NONE, SORTS, viewSongs, type SongView, type Sort } from '../utils/songList'
 import { facts, parseSongs } from '../utils/setlist'
 
 const count = (n: number) => `${n} song${n === 1 ? '' : 's'}`
+
+const VIEW = 'songs-view'
+/** Still the same when you come back from a song, until you close the app. */
+function readView(): SongView {
+  try {
+    const view = { ...ALL_SONGS, ...(JSON.parse(sessionStorage.getItem(VIEW) ?? '{}') as Partial<SongView>) }
+    return { ...view, sort: view.sort in SORTS ? view.sort : 'title' }
+  } catch {
+    return ALL_SONGS
+  }
+}
 
 export default function Songs() {
   const songs = useRows<Song>('songs', {}, 'title')
@@ -23,14 +35,25 @@ export default function Songs() {
   const band = useBandName()
   const me = useMe()
   const { run, busy } = useRun()
-  const [search, setSearch] = useState('')
+  const [saved, setSaved] = useState(readView)
+  const show = (changes: Partial<SongView>) => {
+    const next = { ...view, ...changes }
+    sessionStorage.setItem(VIEW, JSON.stringify(next))
+    setSaved(next)
+  }
   const navigate = useNavigate()
   const [picked, setPicked] = useState<string[] | null>(null) // null: not selecting
   const [adding, setAdding] = useState(false)
   const [text, setText] = useState('')
   if (songs.isPending) return <Loading />
   const all = songs.data ?? []
-  const shown = all.filter((s) => `${s.title} ${s.artist ?? ''}`.toLowerCase().includes(search.trim().toLowerCase()))
+  const { artists, kinds, keys } = choices(all)
+  // A filter for something that is gone by now would hide everything
+  const still = (list: { value: string }[], value: string) => (list.some((x) => x.value === value) ? value : '')
+  const view = { ...saved, artist: still(artists, saved.artist), kind: still(kinds, saved.kind), key: still(keys, saved.key) }
+  const shown = viewSongs(all, view)
+  const filtered = !!(view.search.trim() || view.artist || view.kind || view.key)
+  const unseen = picked?.filter((id) => !shown.some((s) => s.id === id)).length ?? 0
 
   const inSetlist = new Set(items.data?.map((i) => i.song_id))
   const own = shown.filter((s) => songKind(s) === 'own' || isBand(s.artist, band))
@@ -95,7 +118,7 @@ export default function Songs() {
       {picked && (
         <div className="card sticky top-0 z-[5] mb-4">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-            <span className="font-semibold">{count(picked.length)} selected</span>
+            <span className="font-semibold">{count(picked.length)} selected{unseen > 0 && <span className="font-normal text-bear-amber"> · {unseen} not shown by your filters</span>}</span>
             <button className="link text-sm" onClick={() => setPicked(null)}>Done</button>
           </div>
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
@@ -112,7 +135,29 @@ export default function Songs() {
           </div>
         </div>
       )}
-      {all.length > 8 && <div className="mb-4"><Field label="Search" value={search} onChange={setSearch} /></div>}
+      {all.length > 1 && (
+        <div className="mb-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <Field label="Search" className="col-span-2 sm:col-span-4" value={view.search} onChange={(search) => show({ search })} />
+            <Select label="Artist" value={view.artist} onChange={(artist) => show({ artist })}>
+              <option value="">All artists</option>
+              {artists.map((a) => <option key={a.value} value={a.value}>{a.label || 'No artist'} ({a.count})</option>)}
+            </Select>
+            <Select label="Own or cover" value={view.kind} onChange={(kind) => show({ kind })}>
+              <option value="">All songs</option>
+              {kinds.map((k) => <option key={k.value} value={k.value}>{k.value === NONE ? 'Not chosen yet' : COLOR_LABELS[k.value as ColorKind]} ({k.count})</option>)}
+            </Select>
+            <Select label="Key" value={view.key} onChange={(key) => show({ key })}>
+              <option value="">All keys</option>
+              {keys.map((k) => <option key={k.value} value={k.value}>{k.label || 'No key'} ({k.count})</option>)}
+            </Select>
+            <Select label="Sort by" value={view.sort} onChange={(sort) => show({ sort: sort as Sort })}>
+              {Object.entries(SORTS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </Select>
+          </div>
+          {filtered && <p className="mt-3 text-sm text-bear-muted">{shown.length} of {count(all.length)} · <button className="link" onClick={() => show({ ...ALL_SONGS, sort: view.sort })}>Clear filters</button></p>}
+        </div>
+      )}
       <ColorLegend colors={colors} kinds={(['own', 'cover'] as const).filter((k) => shown.some((s) => songKind(s) === k))} />
       {shown.length ? (
         <div className="grid gap-2">
