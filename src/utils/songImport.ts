@@ -11,12 +11,14 @@ const NOISE = /^(lyrics?|chords?|tekst|songtekst|akkoorden|accoorden|paroles|acc
 
 const words = (text: string) => text.normalize('NFKD').replace(/[̀-ͯ'’]/g, '').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
 
-/** The same for "Jolene", "jolene (live).mp3" and "Jolene - chords", to see which files belong together. */
+/** The same for "Train Song", "trainsong (live).mp3" and "Train song - chords", to see which files belong together. */
 export function titleKey(title: string): string {
   const all = words(title.replace(EXTENSION, ''))
   let end = all.length
   while (end > 1 && NOISE.test(all[end - 1])) end--
-  return all.slice(0, end).join(' ')
+  const kept = all.slice(0, end)
+  // "Wild & Free" is "Wild and Free"
+  return kept.filter((w, i) => w !== 'and' || !i || i === end - 1).join('')
 }
 
 /** "03. Jolene - Dolly Parton (chords).docx" → Jolene, Dolly Parton */
@@ -38,6 +40,43 @@ export function cleanText(text: string): string {
   const body = lines.slice(0, start).join('\n')
   if (marks[0] !== '[a]' || !marks.every((mark) => body.includes(mark))) return lines.join('\n')
   return marks.reduce((t, mark) => t.replaceAll(mark, ''), body).trim()
+}
+
+const KEY = '([A-G][#b♯♭]?)\\s*(?:(m|[Mm]in(?:or|eur)?|[Kk]lein)|[Mm]aj(?:or|eur)?|[Gg]root)?(?![\\p{L}\\p{N}#♯♭])'
+const EDGE = '[|,;()\\[\\]·•–—]'
+const BEFORE = `(^\\s*|${EDGE}\\s*|\\s[-/]\\s+)`
+const AFTER = `(?=\\s*(?:$|${EDGE}|\\s[-/]\\s))`
+const KEY_AND_BPM = new RegExp(`(^|\\s|\\()${KEY}[\\s,]+(\\d{2,3})(?:\\s*[Bb][Pp][Mm])?(?=[\\s)]*$)`, 'u')
+const KEY_LABEL = new RegExp(`()(?:[Kk]ey|KEY|[Tt]oonaard|[Tt]oonsoort|[Tt]onalité)\\s*[:=]?\\s*${KEY}`, 'u')
+const KEY_ALONE = new RegExp(`${BEFORE}(?:in\\s+)?${KEY}${AFTER}`, 'u')
+const BPM_LABEL = /()(?:\b(?:bpm|tempo)\s*[:=]?\s*(\d{2,3})\b|\b(\d{2,3})\s*bpm\b)/i
+const BPM_ALONE = new RegExp(`${BEFORE}(\\d{2,3})${AFTER}`, 'u')
+
+const keyName = (note: string, minor?: string) => note.replace('♯', '#').replace('♭', 'b') + (minor ? 'm' : '')
+
+/** Takes the key and tempo out of a line of a setlist: "Lady (F majeur), 75 BPM" → F, 75 and "Lady". */
+export function pullFacts(line: string, hasTitle = false) {
+  let rest = line
+  let musical_key: string | null = null
+  let bpm: number | null = null
+  const take = (pattern: RegExp, accept: (m: RegExpMatchArray) => boolean) => {
+    const m = rest.match(pattern)
+    // What the line starts with is the title, also when that is "22" or "A"
+    if (!m || (hasTitle && !rest.slice(0, m.index! + m[1].length).trim()) || !accept(m)) return
+    rest = rest.slice(0, m.index) + m[1] + rest.slice(m.index! + m[0].length)
+  }
+  const setKey = (m: RegExpMatchArray) => !musical_key && !!(musical_key = keyName(m[2], m[3]))
+  const setBpm = (value: string) => bpm === null && +value >= 30 && +value <= 300 && !!(bpm = +value)
+  take(KEY_AND_BPM, (m) => setBpm(m[4]) && setKey(m))
+  take(BPM_LABEL, (m) => setBpm(m[2] ?? m[3]))
+  take(KEY_LABEL, setKey)
+  take(KEY_ALONE, setKey)
+  take(BPM_ALONE, (m) => setBpm(m[2]))
+  if (musical_key || bpm) rest = rest.replace(/\(\s*\)|\[\s*\]/g, '').replace(/\s*[|,;](?:\s*[|,;])+\s*/g, ' | ').replace(/([([])\s*[|,;]\s*/g, '$1').replace(/\s*[|,;]\s*([)\]])/g, '$1')
+  // A bracket is only taken off when its other half went with the key or tempo
+  const open = rest.split('(').length - rest.split(')').length
+  if (musical_key || bpm) rest = open > 0 ? rest.replace(/\(\s*$/, '') : open < 0 ? rest.replace(/^\s*\)/, '') : rest
+  return { musical_key, bpm, rest: rest.replace(/^[\s\-–—|·,;:]+|[\s\-–—|·,;:]+$/g, '').replace(/\s*\|\s*/g, ' - ') }
 }
 
 /** Only what is written down with a label, such as "Key: G" or "120 bpm". Nothing is guessed. */
@@ -68,47 +107,75 @@ export interface SetlistLine {
   text: string
   /** The known song at the start of the line */
   key: string | null
-  /** What follows the title, such as "(capo 2)" */
+  /** The line without its key and tempo */
+  title: string
+  musical_key: string | null
+  bpm: number | null
+  /** What else follows the title, such as "(capo 2)" */
   notes: string | null
+  /** A loose cell of a table, such as a key on its own line: belongs to the song above it */
+  loose?: boolean
   use: 'song' | 'text' | 'skip'
 }
 
-const BREAK = /^\W*(pauze|break|pause|entracte|encore|bis(nummers?)?|toegift|set\s*\d+|(1st|2nd|3rd|first|second|third|1e|2e|3e|eerste|tweede|derde)\s+set|deel\s*\d+|part\s*\d+)\b.{0,15}$/i
-const HEADER = /^\W*(setlist|set\s+list|songs?|title|titel|titre|nr|#)\b|\b\d{1,2}[/.-]\d{1,2}([/.-]\d{2,4})?\b|\b20\d\d\b/i
+const TALK = /^\W*(overgang|babbel\w*|praatje|bindtekst|transition|speech|talk)\b/i
+const BREAK = /^\W*(intro|outro|interlude|pauze|break|pause|entracte|encore|bis(nummers?)?|toegift|set\s*\d+|(1st|2nd|3rd|first|second|third|1e|2e|3e|eerste|tweede|derde)\s+set|deel\s*\d+|part\s*\d+)\b.{0,15}$/i
+const HEADER = /^\W*(key|bpm|tempo|toonaard|toonsoort|artist|artiest)\W*$|^\W*(setlist|set\s+list|songs?|title|titel|titre|nr|#)\b|\b\d{1,2}[/.-]\d{1,2}([/.-]\d{2,4})?\b|\b20\d\d\b/i
 
 /** The cells of one line of a spreadsheet. */
 const cells = (row: string) => [...row.matchAll(/(?:^|,)(?:"((?:[^"]|"")*)"|([^,]*))/g)].map((m) => (m[1]?.replaceAll('""', '"') ?? m[2] ?? '').trim())
 
 export function parseSetlist(text: string, name: string, songs: Titled[], csv = false): SetlistLine[] {
   const artists = new Map(songs.map((s) => [titleKey(s.title), s.artist]))
+  let above: SetlistLine | undefined
   return text.split('\n').flatMap((raw): SetlistLine[] => {
     // In a spreadsheet the title is the first cell that isn't a number
-    const line = (csv ? cells(raw).find((c) => /\p{L}/u.test(c)) ?? '' : raw).replace(/^\s*(\d+\s*[.):-]|\d+\s(?=\s*\p{L})|[-*•●○])\s*/u, '').trim()
+    const row = csv ? cells(raw) : []
+    const first = row.findIndex((c) => /\p{L}/u.test(c))
+    const tabs = (t: string) => t.trim().replace(/\s*\t\s*/g, ' | ')
+    const line = tabs((csv ? row[first] ?? '' : raw).replace(/^\s*(\d+\s*[.):-]|\d+\s(?=\s*\p{L})|[-*•●○])\s*/u, ''))
     if (!/\p{L}|\p{N}/u.test(line)) return []
+    const blank = { text: line.replaceAll(' | ', ' '), key: null, title: line, musical_key: null, bpm: null, notes: null }
+    const asSong = (found: Partial<SetlistLine>) => {
+      const extra = csv ? pullFacts(row.slice(first + 1).join(' | ')) : null
+      return [(above = { ...blank, ...found, musical_key: found.musical_key ?? extra?.musical_key ?? null, bpm: found.bpm ?? extra?.bpm ?? null, use: 'song' })]
+    }
     const tokens = line.split(/\s+/)
-    const whole = raw.trim().split(/\s+/)
     // The whole line first: "99 Red Balloons" doesn't start with a line number
-    for (const parts of csv ? [tokens] : [whole, tokens]) {
+    for (const parts of csv ? [tokens] : [tabs(raw).split(/\s+/), tokens]) {
       for (let n = parts.length; n > 0; n--) {
         const key = titleKey(parts.slice(0, n).join(' '))
         if (!artists.has(key)) continue
         const after = parts.slice(n).join(' ')
         // "Home Sweet Home" isn't the song "Home", but "Home (capo 2)", "Home, slow" and "Home Am" are
-        if (after && !/^(?:[^\p{L}]|[A-G][#b♯♭]?m?(?:\s|$)|capo\b)/u.test(after) && !/[^\p{L}\p{N})?!.'’]$/u.test(parts[n - 1])) continue
-        const rest = after.replace(/^[\s\-–—|·,:]+/, '').trim()
-        return [{ text: line, key, notes: rest && titleKey(rest) !== titleKey(artists.get(key) ?? '') ? rest : null, use: 'song' }]
+        if (after && !/^(?:[^\p{L}]|(?:in\s+)?[A-G][#b♯♭]?m?(?:\s|$)|capo\b)/u.test(after) && !/[^\p{L}\p{N})?!.'’]$/u.test(parts[n - 1])) continue
+        const { rest, ...facts } = pullFacts(after)
+        return asSong({ key, ...facts, notes: rest && titleKey(rest) !== titleKey(artists.get(key) ?? '') ? rest : null })
       }
     }
-    if (BREAK.test(line)) return [{ text: line, key: null, notes: null, use: 'text' }]
-    const header = HEADER.test(line) || titleKey(line) === titleKey(name)
-    return [{ text: line, key: null, notes: null, use: header ? 'skip' : 'song' }]
+    if (!csv) {
+      const alone = pullFacts(line)
+      if (/^\d{1,3}$/.test(line) || ((alone.musical_key || alone.bpm) && !alone.rest)) {
+        if (above) {
+          above.musical_key ??= alone.musical_key
+          above.bpm ??= alone.bpm
+        }
+        return [{ ...blank, use: 'skip', loose: true }]
+      }
+    }
+    if (TALK.test(line)) return [{ ...blank, use: 'text' }]
+    const { rest, ...facts } = pullFacts(line, true)
+    if (!facts.bpm && BREAK.test(line)) return [{ ...blank, use: 'text' }]
+    if (!facts.bpm && (HEADER.test(line) || titleKey(line) === titleKey(name))) return [{ ...blank, use: 'skip' }]
+    return asSong({ title: rest, ...facts })
   })
 }
 
-/** A setlist by its name, or because at least half of its (3 or more) lines are songs we know. */
+/** A setlist by its name, or because at least half of its (3 or more) lines are songs we know or 3 lines have a tempo. */
 export function looksLikeSetlist(text: string, name: string, songs: Titled[], csv = false): boolean {
   if (/set\s*-?list|playlist|repertoire|songlist|song list/i.test(name) || csv) return true
-  const lines = parseSetlist(text, name, songs)
+  const lines = parseSetlist(text, name, songs).filter((l) => !l.loose)
+  if (new Set(lines.filter((l) => l.bpm).map((l) => l.key ?? titleKey(l.title))).size >= 3) return true
   // Different songs: a chorus can repeat the title of the song itself
   return new Set(lines.flatMap((l) => l.key ?? [])).size >= Math.max(3, lines.length / 2)
 }
@@ -208,13 +275,21 @@ export function planImport(docs: ImportDoc[], sounds: ImportSound[], library: So
 
   const known = knownSongs(docs, sounds, library)
   const titles = new Set(setlists.map((s) => s.title.trim().toLowerCase()))
-  const lists: { title: string; lines: { entry?: ReturnType<typeof find>; text: string; notes: string | null }[] }[] = []
+  const lists: { title: string; lines: (SetlistLine & { entry?: ReturnType<typeof find> })[] }[] = []
   for (const d of docs) {
     const title = d.title.trim()
-    if (d.use !== 'setlist' || !title || titles.has(title.toLowerCase())) continue
+    if (d.use !== 'setlist' || !title) continue
+    // A setlist that is there already isn't added again, but its keys and tempos still help
+    const double = titles.has(title.toLowerCase())
     titles.add(title.toLowerCase())
-    const lines = setlistLines(d, known).filter((l) => l.use !== 'skip')
-    lists.push({ title, lines: lines.map((l) => ({ text: l.text, notes: l.notes, entry: l.use === 'song' ? (l.key && songs.get(l.key)) || find(parseSongs(l.text)[0] ?? { title: l.text, artist: null }) : undefined })) })
+    const lines = setlistLines(d, known).filter((l) => l.use !== 'skip').map((l) => {
+      if (l.use !== 'song') return l
+      const titled = parseSongs(l.title)[0] ?? { title: l.title, artist: null }
+      const entry = songs.get(l.key ?? titleKey(titled.title)) ?? (double ? undefined : find(titled))
+      if (entry) fill(entry, { musical_key: l.musical_key, bpm: l.bpm })
+      return { ...l, entry }
+    })
+    if (!double) lists.push({ title, lines })
   }
   const all = [...songs.values()]
   return {
@@ -222,8 +297,15 @@ export function planImport(docs: ImportDoc[], sounds: ImportSound[], library: So
     update: all.filter((e) => !e.isNew && Object.keys(e.changes).length).map((e) => ({ id: e.song.id, changes: e.changes })),
     setlists: lists.filter((l) => l.lines.length).map((l) => ({
       title: l.title,
-      items: l.lines.map(({ entry, text, notes }) => {
+      items: l.lines.map(({ entry, text, notes: written, musical_key, bpm }) => {
         const s = entry && { ...entry.song, ...entry.changes }
+        // Played differently than the song says: worth a note, the song itself stays as it is
+        const own = s?.musical_key && pullFacts(s.musical_key)
+        const notes = [
+          written,
+          own && musical_key && musical_key !== (own.musical_key ?? s.musical_key) && `In ${musical_key}`,
+          s?.bpm && bpm && bpm !== s.bpm && `${bpm} bpm`,
+        ].filter(Boolean).join(', ') || null
         return { song_id: s?.id ?? null, song_title: s?.title ?? text, musical_key: s?.musical_key ?? null, bpm: s?.bpm ?? null, duration_seconds: s?.duration_seconds ?? null, performance_notes: s ? notes : null }
       }),
     })),

@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { Setlist, Song } from '../src/lib/types'
-import { cleanText, findFacts, nameToSong, parseSetlist, planImport, suggest, titleKey } from '../src/utils/songImport'
+import { cleanText, findFacts, nameToSong, parseSetlist, planImport, pullFacts, suggest, titleKey } from '../src/utils/songImport'
 
 const DOC = 'application/vnd.google-apps.document'
 const song = (title: string, extra: Partial<Song> = {}): Song => ({ id: `id-${title}`, title, artist: null, musical_key: null, bpm: null, duration_seconds: null, structure: null, lyrics: null, audio_url: null, doc_url: null, notes: null, ...extra })
 
 it('recognises the same song in different file names', () => {
   for (const n of ['Jolene', 'jolene (live).mp3', 'Jolène - chords.docx', 'JOLENE lyrics v2.pdf']) expect(titleKey(n)).toBe('jolene')
-  expect(titleKey('Song 2')).toBe('song 2')
+  expect(titleKey('Song 2')).toBe('song2')
   expect(nameToSong('03. Jolene - Dolly Parton (chords).docx')).toEqual({ title: 'Jolene', artist: 'Dolly Parton' })
   expect(nameToSong('Ons_lied lyrics & chords')).toEqual({ title: 'Ons lied', artist: null })
   expect(nameToSong('99 Red Balloons')).toEqual({ title: '99 Red Balloons', artist: null })
@@ -31,7 +31,7 @@ describe('setlists', () => {
   it('finds songs, notes, breaks and headers', () => {
     const lines = parseSetlist('Setlist Gent 12/5\n1. Jolene - Dolly Parton\n2) Home (capo 2)\n99 Red Balloons\n3 Home Am\nPauze\nHome Sweet Home', 'Gent', known)
     expect(lines.map((l) => [l.key, l.notes, l.use])).toEqual([
-      [null, null, 'skip'], ['jolene', null, 'song'], ['home', '(capo 2)', 'song'], ['99 red balloons', null, 'song'], ['home', 'Am', 'song'], [null, null, 'text'], [null, null, 'song'],
+      [null, null, 'skip'], ['jolene', null, 'song'], ['home', '(capo 2)', 'song'], ['99redballoons', null, 'song'], ['home', null, 'song'], [null, null, 'text'], [null, null, 'song'],
     ])
   })
   it('reads the first text column of a spreadsheet', () => {
@@ -64,4 +64,48 @@ it('plans an import without replacing anything', () => {
   expect(plan.update).toEqual([{ id: 'id-Home', changes: { doc_url: 'https://docs.google.com/document/d/d2/edit', audio_url: 'https://drive.google.com/file/d/a2/view' } }])
   expect(plan.setlists[0].items.map((i) => [i.song_title, i.song_id === null])).toEqual([['Jolene', false], ['Home', false], ['Wals', false], ['Pauze', true], ['Nieuw lied', false]])
   expect(planImport(docs, sounds, library, [{ id: 's', title: 'zomer', notes: null } as Setlist]).setlists).toEqual([])
+})
+
+describe('keys and tempos in setlists', () => {
+  // Laid out with tabs, as many documents are
+  const text = '\t•\tIntro \n\t•\tDance it off \t\t\t(C majeur), \t\t95 BPM\n\t•\tOvergang Man\n\t•\tMan In Green \t\t(F majeur),\t \t75 BPM\n* Overgang Rainsong => andere micro\n* Rain Song\t\t(B majeur), \t170 BPM\n* Young & Old\t\t(B mineur), \t196 BPM\n* Overgang + Babbeltje (tot ziens)\n* Tot Ziens\t(Db Majeur), 94 BPM'
+  const list = { id: 'l', name: 'Album release', mimeType: DOC }
+
+  it('reads them, also without knowing any of the songs', () => {
+    const { docs, sounds } = suggest([list], new Map([['l', text]]), [])
+    expect(docs[0].use).toBe('setlist')
+    const plan = planImport(docs, sounds, [], [])
+    expect(plan.create.map((s) => [s.title, s.musical_key, s.bpm])).toEqual([['Dance it off', 'C', 95], ['Man In Green', 'F', 75], ['Rain Song', 'B', 170], ['Young & Old', 'Bm', 196], ['Tot Ziens', 'Db', 94]])
+    expect(plan.setlists[0].items.filter((i) => !i.song_id).map((i) => i.song_title)).toEqual(['Intro', 'Overgang Man', 'Overgang Rainsong => andere micro', 'Overgang + Babbeltje (tot ziens)'])
+    expect(plan.setlists[0].items.every((i) => !i.performance_notes)).toBe(true)
+  })
+
+  it('fills in songs, keeps what they have, and notes what differs', () => {
+    const library = [song('Man in green'), song('Rainsong', { musical_key: 'A', bpm: 170 })]
+    const files = [{ id: 'w', name: 'Young and Old - lyrics', mimeType: DOC }, list]
+    const { docs, sounds } = suggest(files, new Map([['w', 'just words'], ['l', text]]), library)
+    const plan = planImport(docs, sounds, library, [])
+    expect(plan.create.find((s) => s.title === 'Young and Old')).toMatchObject({ musical_key: 'Bm', bpm: 196, lyrics: 'just words' })
+    expect(plan.update).toEqual([{ id: 'id-Man in green', changes: { musical_key: 'F', bpm: 75 } }])
+    expect(plan.setlists[0].items.find((i) => i.song_title === 'Rainsong')).toMatchObject({ musical_key: 'A', performance_notes: 'In B' })
+    // Chosen again later: no second setlist or new songs, only what was missing
+    const again = planImport(docs.filter((d) => d.file.id === 'l'), [], library, [{ id: 's', title: 'Album release', notes: null } as Setlist])
+    expect([again.create, again.setlists, again.update.length]).toEqual([[], [], 1])
+  })
+
+  it('reads other ways to write them, and leaves titles alone', () => {
+    const read = (line: string, hasTitle = true) => { const f = pullFacts(line, hasTitle); return [f.rest, f.musical_key, f.bpm] }
+    expect(read('Jolene - Am - 110')).toEqual(['Jolene', 'Am', 110])
+    expect(read('Jolene Am 110 bpm')).toEqual(['Jolene', 'Am', 110])
+    expect(read('Jolene (110 bpm, F#m, capo 2)')).toEqual(['Jolene (capo 2)', 'F#m', 110])
+    expect(read('Jolene | Dolly Parton | Key: Bb')).toEqual(['Jolene - Dolly Parton', 'Bb', null])
+    for (const t of ['Summer of 69', 'Vitamin C', '22', 'Symphony in C', 'Home (capo 2)', 'A Day in the Life']) expect(read(t)).toEqual([t, null, null])
+    expect(read('(capo 2)', false)).toEqual(['(capo 2)', null, null])
+  })
+
+  it('reads tables, from a spreadsheet and from a document', () => {
+    expect(parseSetlist('Nr,Title,Key,BPM\n1,Jolene,Am,110\n2,Nieuw,G,90', 'x', [song('Jolene')], true).slice(1).map((l) => [l.title, l.musical_key, l.bpm])).toEqual([['Jolene', 'Am', 110], ['Nieuw', 'G', 90]])
+    const lines = parseSetlist('Title\nKey\nBPM\nJolene\nAm\n110\nNieuw\nG\n90', 'x', [song('Jolene')])
+    expect(lines.filter((l) => l.use === 'song').map((l) => [l.title, l.musical_key, l.bpm])).toEqual([['Jolene', 'Am', 110], ['Nieuw', 'G', 90]])
+  })
 })

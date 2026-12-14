@@ -86,8 +86,15 @@ export default function ImportSongs() {
   const exists = (title: string) => songs.some((s) => titleKey(s.title) === titleKey(title))
   const songDocs = docs.filter((d) => d.use === 'song')
 
+  /** The key and tempo a song gets from a setlist in this import */
+  const learned = (d: ImportDoc) => {
+    const old = songs.find((s) => titleKey(s.title) === titleKey(d.title))
+    const now = old ? plan.update.find((u) => u.id === old.id)?.changes : plan.create.find((s) => titleKey(s.title) === titleKey(d.title))
+    return [!d.musical_key && now?.musical_key && `key ${now.musical_key}`, !d.bpm && now?.bpm && `${now.bpm} bpm`].filter(Boolean).join(', ')
+  }
+
   const noteFor = (d: ImportDoc) => {
-    if (d.use === 'setlist') return setlists.data.some((s) => s.title.trim().toLowerCase() === d.title.trim().toLowerCase()) ? 'You already have a setlist with this title. Change the title to add it.' : null
+    if (d.use === 'setlist') return setlists.data.some((s) => s.title.trim().toLowerCase() === d.title.trim().toLowerCase()) ? 'You already have a setlist with this title, so it only fills in missing keys and tempos. Change the title to add it again.' : null
     if (d.use === 'skip') return songDocs.some((x) => titleKey(x.title) === titleKey(d.title)) ? 'Another file has the same title.' : null
     if (songDocs.find((x) => titleKey(x.title) === titleKey(d.title)) !== d) return 'Another file has the same title. Only the first one is used.'
     return [exists(d.title) && 'Already in your songs: only empty details are filled in.', d.text === null && 'The text of this kind of file can\'t be copied, so only the link is added.'].filter(Boolean).join(' ') || null
@@ -102,6 +109,7 @@ export default function ImportSongs() {
         <Section title="How it works">
           <ol className="list-decimal space-y-2 pl-5 text-sm text-bear-muted">
             <li>Choose your song documents, recordings and setlists. You can select several at once.</li>
+            <li>Choose a setlist with keys and tempos together with your songs: songs that don't have them yet take them over.</li>
             <li>Check what the app found. Nothing is saved until you click the button at the bottom.</li>
           </ol>
           <p className="mt-4 text-sm text-bear-muted">The app can only open the files you choose. No AI is used, and nothing changes in your Drive.</p>
@@ -130,6 +138,7 @@ export default function ImportSongs() {
                   <Field label="Key" value={d.musical_key} onChange={(v) => change({ musical_key: v || null })} />
                   <NumberField label="Bpm" step="1" min="1" value={d.bpm} empty={null} onNumber={(v) => change({ bpm: v && Math.round(v) })} />
                 </div>
+                {learned(d) && <p className="mt-2 text-sm text-bear-muted">From your setlist: {learned(d)}</p>}
                 {d.text && <details className="mt-3 text-sm"><summary className="link cursor-pointer">Show the text</summary><pre className="mt-2 max-h-80 overflow-auto font-mono text-xs whitespace-pre">{d.text}</pre></details>}
               </>
             )}
@@ -137,9 +146,12 @@ export default function ImportSongs() {
               <>
                 <Field label="Title" className="mt-3" value={d.title} onChange={(title) => change({ title })} />
                 <ul className="mt-3 divide-y divide-bear-border">
-                  {setlistLines(d, known).map((l, i) => (
+                  {setlistLines(d, known).map((l, i) => l.loose ? null : (
                     <li key={i} className="flex items-center gap-3 py-2 text-sm">
-                      <span className={`min-w-0 flex-1 break-words ${l.use === 'skip' ? 'text-bear-muted line-through' : ''}`}>{l.text}</span>
+                      <span className={`min-w-0 flex-1 break-words ${l.use === 'skip' ? 'text-bear-muted line-through' : ''}`}>
+                        {l.use === 'song' ? l.key ? known.find((s) => titleKey(s.title) === l.key)?.title : l.title : l.text}
+                        {l.use === 'song' && (l.musical_key || l.bpm || l.notes) && <span className="block text-bear-muted">{[l.musical_key && `Key ${l.musical_key}`, l.bpm && `${l.bpm} bpm`, l.notes].filter(Boolean).join(' · ')}</span>}
+                      </span>
                       <Select label={`Use "${l.text}" as`} hideLabel value={l.use} onChange={(v) => change({ lineUse: { ...d.lineUse, [i]: v as SetlistLine['use'] } })}>
                         <option value="song">{l.key ? 'Song' : 'New song'}</option>
                         <option value="text">Only text</option>
