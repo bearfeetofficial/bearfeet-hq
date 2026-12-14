@@ -129,6 +129,12 @@ export interface Setlist {
   notes: string | null
 }
 
+export interface Recording {
+  /** Such as "Without drums"; may be empty */
+  label: string
+  url: string
+}
+
 export interface Song {
   id: string
   title: string
@@ -138,7 +144,7 @@ export interface Song {
   duration_seconds: number | null
   structure: string | null
   lyrics: string | null
-  audio_url: string | null
+  recordings: Recording[]
   doc_url: string | null
   notes: string | null
   /** Null: not chosen yet */

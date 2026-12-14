@@ -1,6 +1,7 @@
 import type { DriveFile } from '../lib/driveApi'
 import type { Setlist, SetlistItem, Song } from '../lib/types'
 import { parseDuration } from './format'
+import { addRecordings } from './recordings'
 import { parseSongs } from './setlist'
 
 type Facts = Pick<Song, 'artist' | 'musical_key' | 'bpm' | 'duration_seconds' | 'structure'>
@@ -29,6 +30,51 @@ export function nameToSong(name: string): Titled {
     .replace(/^\s*\d{1,2}\s*[-–.)]\s*/, '')
     .replace(/(?:\s*[-–]\s*|\s+)?[([]?\b(?:lyrics?|chords?|songtekst|tekst|akkoorden|paroles|accords)\b(?:\s*(?:and|en|et|&|\+)\s*(?:lyrics?|chords?|songtekst|tekst|akkoorden|paroles|accords)\b)?[)\]]?\s*$/i, '')
   return parseSongs(clean)[0] ?? { title: name.replace(EXTENSION, '').trim() || name, artist: null }
+}
+
+// What a recording is, next to the name of its song: "Jolene - no drums", "Jolene_bass stem"
+const PART = /^(drums?|bass|bas|vocals?|vox|voc|zang|stem(s|men)?|lead|backings?|bv|gitaar|guitars?|gtr|acoustic|electric|akoestisch|elektrisch|keys|keyboards?|piano|synth|strings|strijkers|viool|violin|cello|brass|blazers|sax|trumpet|trompet|percussion|perc|click|clicktrack|metronome|instrumental|instrumentaal|karaoke|playback|track|mix|master|rough|live|demo|rehearsal|repetitie|take|batterie|basse|voix|guitare)$/
+const LINK = /^(no|without|with|zonder|met|only|alleen|solo|minus|sans|avec|and|en|et|full|band|version|versie|v?\d+|alt)$/
+const isPart = (text: string) => {
+  const all = words(text)
+  return all.some((w) => PART.test(w)) && all.every((w) => PART.test(w) || LINK.test(w))
+}
+const CUT = /\s+[-–—]\s+|\s*[()[\]]\s*/
+const bare = (name: string) => name.replace(EXTENSION, '').replace(/_/g, ' ').replace(/^\s*\d{1,2}\s*[-–.)]\s*/, '').trim()
+
+/** "Big Yellow Taxi (no drums).mp3" → Big Yellow Taxi, "no drums". Knowing the songs helps. */
+export function splitRecording(name: string, songs: Titled[]): Titled & { label: string; known: boolean } {
+  const clean = bare(name)
+  const pieces = clean.split(CUT).filter((p) => p.trim())
+  const label = (rest: string[], artist: string | null) => rest.filter((p) => !artist || titleKey(p) !== titleKey(artist)).join(', ')
+  const byKey = new Map(songs.map((s) => [titleKey(s.title), s]))
+  // "Jolene - bass", "Dolly Parton - Jolene"
+  const at = pieces.findIndex((p) => byKey.has(words(p).join('')) || byKey.has(titleKey(p)))
+  if (at >= 0) {
+    const song = byKey.get(words(pieces[at]).join('')) ?? byKey.get(titleKey(pieces[at]))!
+    // "Jolene live" is found as "Jolene": what was left out is the label
+    const extra = pieces[at].split(/\s+/)
+    let n = extra.length
+    while (n > 1 && titleKey(extra.slice(0, n - 1).join(' ')) === titleKey(song.title)) n--
+    const rest = titleKey(extra.slice(0, n).join(' ')) === titleKey(song.title) ? extra.slice(n).join(' ') : ''
+    return { title: song.title, artist: song.artist, label: label([...(rest ? [rest] : []), ...pieces.filter((_, i) => i !== at)], song.artist), known: true }
+  }
+  // "Jolene no drums"
+  const all = clean.split(/\s+/)
+  for (let n = all.length - 1; n > 0; n--) {
+    const song = byKey.get(titleKey(all.slice(0, n).join(' ')))
+    if (song && isPart(all.slice(n).join(' '))) return { title: song.title, artist: song.artist, label: all.slice(n).join(' '), known: true }
+  }
+  const parts = pieces.filter(isPart)
+  const others = pieces.filter((p) => !isPart(p))
+  if (!others.length) return { title: clean, artist: null, label: clean, known: false }
+  return { ...nameToSong(parts.length ? others.join(' - ') : name), label: parts.join(', '), known: false }
+}
+
+/** The name for a recording that was chosen for this song. */
+export function recordingLabel(name: string, song: Titled): string {
+  const { label, known } = splitRecording(name, [song])
+  return known ? label : bare(name)
 }
 
 /** Google adds the comments on a document to the text: "word[a]" and, at the end, "[a]the comment". */
@@ -198,6 +244,8 @@ export interface ImportDoc extends Facts {
 }
 export interface ImportSound extends Titled {
   file: DriveFile
+  /** Such as "no drums" */
+  label: string
   /** '' to leave it out, 'new', 'doc:<file id>' or 'song:<song id>' */
   target: string
 }
@@ -222,18 +270,13 @@ export function suggest(files: DriveFile[], texts: Map<string, string | null>, l
     if (!extra) seen.add(titleKey(title))
     return { ...facts, file, use: double || extra ? 'skip' : 'song', kind: 'song', title, artist: facts.artist ?? artist, text, lineUse: {} }
   })
-  const taken = new Set<string>()
+  const songDocs = docs.filter((d) => d.use === 'song')
   const sounds = files.filter(isSound).map((file): ImportSound => {
-    const { title, artist } = nameToSong(file.name)
-    // "Dolly Parton - Jolene.mp3" is Jolene too
-    const find = <T extends Titled>(list: T[]) => list.find((s) => titleKey(s.title) === titleKey(title)) ?? list.find((s) => artist && titleKey(s.title) === titleKey(artist))
-    const doc = find(docs.filter((d) => d.use === 'song'))
-    const song = find(library)
-    const target = doc ? `doc:${doc.file.id}` : song ? `song:${song.id}` : 'new'
-    const id = target === 'new' ? titleKey(title) : target
-    const double = taken.has(id)
-    taken.add(id)
-    return { file, title, artist, target: double ? '' : target }
+    const { title, artist, label, known } = splitRecording(file.name, [...library, ...songDocs])
+    const same = (s: Titled) => known && titleKey(s.title) === titleKey(title)
+    const doc = songDocs.find(same)
+    const song = library.find(same)
+    return { file, title, artist, label, target: doc ? `doc:${doc.file.id}` : song ? `song:${song.id}` : 'new' }
   })
   return { docs, sounds }
 }
@@ -266,7 +309,7 @@ export function planImport(docs: ImportDoc[], sounds: ImportSound[], library: So
     const key = titleKey(title)
     let entry = songs.get(key)
     if (!entry) {
-      const song: Song = { id: crypto.randomUUID(), title: title.trim(), artist, musical_key: null, bpm: null, duration_seconds: null, structure: null, lyrics: null, audio_url: null, doc_url: null, notes: null, is_cover: null }
+      const song: Song = { id: crypto.randomUUID(), title: title.trim(), artist, musical_key: null, bpm: null, duration_seconds: null, structure: null, lyrics: null, recordings: [], doc_url: null, notes: null, is_cover: null }
       songs.set(key, (entry = { song, isNew: true, changes: {} }))
     }
     return entry
@@ -285,7 +328,12 @@ export function planImport(docs: ImportDoc[], sounds: ImportSound[], library: So
   for (const s of sounds) {
     const [kind, id] = s.target.split(':')
     const target = kind === 'new' ? s : kind === 'doc' ? docs.find((d) => d.file.id === id && d.use === 'song') : library.find((x) => x.id === id)
-    if (target?.title.trim()) fill(find(target), { artist: target.artist, audio_url: fileLink(s.file) })
+    if (!target?.title.trim()) continue
+    const entry = find(target)
+    fill(entry, { artist: target.artist })
+    const now = entry.changes.recordings ?? entry.song.recordings
+    const more = addRecordings(now, [{ label: s.label.trim(), url: fileLink(s.file) }])
+    if (more.length > now.length) entry.changes.recordings = more
   }
 
   const known = knownSongs(docs, sounds, library)

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ArrowLeft, ArrowRight, ExternalLink } from 'lucide-react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { MySongSections } from '../components/MySong'
+import { Recordings, RecordingsEditor } from '../components/Recordings'
 import { Badge, Empty, Field, Loading, NumberField, PageHeader, Section, Select, TextArea } from '../components/ui'
 import { useMe } from '../lib/auth'
 import { useColors, useRows, useRun } from '../lib/hooks'
@@ -35,11 +36,8 @@ export default function SongDetail() {
       {!next && <ArrowLeft size={16} className="shrink-0" aria-hidden />}<span className="truncate">{item.song_title}</span>{next && <ArrowRight size={16} className="shrink-0" aria-hidden />}
     </Link>
   )
-  // Google's player is 206 pixels high: anything lower cuts off its waveform
-  const links = [
-    { title: 'Recording', url: webLink(song.audio_url), look: 'h-52 bg-bear-bg3' },
-    { title: 'Document', url: webLink(song.doc_url), look: 'h-[70vh] bg-white' },
-  ].filter((l) => l.url)
+  const document = webLink(song.doc_url)
+  const hasMedia = !!document || song.recordings.some((r) => webLink(r.url))
 
   return (
     <>
@@ -56,14 +54,15 @@ export default function SongDetail() {
             {song.bpm && <Badge tone="blue">{song.bpm} bpm</Badge>}
             {song.duration_seconds ? <Badge tone="grey">{duration(song.duration_seconds)}</Badge> : null}
           </div>
-          {links.length > 0 && (
+          {hasMedia && (
             <div className="mb-5 grid gap-3">
-              {links.map((l) => <Media key={l.title} title={l.title} url={l.url!} look={l.look} />)}
+              <Recordings key={song.id} list={song.recordings} />
+              {document && <DocumentCard url={document} />}
             </div>
           )}
           {song.structure && <Section title="Structure"><p className="whitespace-pre-wrap">{song.structure}</p></Section>}
           {song.notes && <Section title="Notes"><p className="whitespace-pre-wrap">{song.notes}</p></Section>}
-          {!song.lyrics && !song.structure && !song.notes && !links.length && <div className="mb-5"><Empty>Nothing here yet.{me.is_admin && ' Click Edit to add the key, lyrics, chords or a recording.'}</Empty></div>}
+          {!song.lyrics && !song.structure && !song.notes && !hasMedia && <div className="mb-5"><Empty>Nothing here yet.{me.is_admin && ' Click Edit to add the key, lyrics, chords or a recording.'}</Empty></div>}
           <MySongSections key={song.id} song={song} mine={mySongs.data?.[0]} />
           {setlist && <nav className="mb-5 flex justify-between gap-4" aria-label="Songs in this setlist">{neighbour(order[here - 1], false)}{neighbour(order[here + 1], true)}</nav>}
           {used.length > 0 && (
@@ -75,22 +74,20 @@ export default function SongDetail() {
   )
 }
 
-/** Plays or shows it right here where possible. Nothing is loaded from Google before you ask for it. */
-function Media({ title, url, look }: { title: string; url: string; look: string }) {
+/** Nothing is loaded from Google before you ask for it. */
+function DocumentCard({ url }: { url: string }) {
   const [open, setOpen] = useState(false)
   const preview = googlePreview(url)
-  const isAudio = /\.(mp3|m4a|wav|ogg|aac)(\?|$)/i.test(url)
   return (
     <div className="card">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <span className="font-semibold">{title}</span>
+        <span className="font-semibold">Document</span>
         <span className="flex items-center gap-4 text-sm">
-          {preview && <button className="link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide' : title === 'Recording' ? 'Play here' : 'Show here'}</button>}
+          {preview && <button className="link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show here'}</button>}
           <a className="link inline-flex items-center gap-1" href={url} target="_blank" rel="noreferrer"><ExternalLink size={14} aria-hidden /> Open</a>
         </span>
       </div>
-      {isAudio && !preview && <audio className="mt-3 w-full" controls preload="none" src={url} />}
-      {open && preview && <iframe className={`mt-3 w-full rounded-lg ${look}`} src={preview} title={title} allow="autoplay" />}
+      {open && preview && <iframe className="mt-3 h-[70vh] w-full rounded-lg bg-white" src={preview} title="Document" />}
     </div>
   )
 }
@@ -101,14 +98,12 @@ function SongForm({ song, onDone }: { song: Song; onDone: () => void }) {
   const [s, setS] = useState(song)
   const [length, setLength] = useState(duration(song.duration_seconds))
   const set = (key: keyof Song) => (value: string) => setS({ ...s, [key]: value || null })
-  const link = (label: string, key: 'audio_url' | 'doc_url', placeholder: string) => (
-    <Field label={label} type="url" className="sm:col-span-6" placeholder={placeholder} value={s[key]} onChange={set(key)} />
-  )
   return (
     <form onSubmit={async (e) => {
       e.preventDefault()
-      const { title, artist, musical_key, bpm, duration_seconds, structure, lyrics, audio_url, doc_url, notes, is_cover } = s
-      if (await run(() => db.update<Song>('songs', song.id, { title, artist, musical_key, bpm: bpm || null, duration_seconds, structure, lyrics, audio_url, doc_url, notes, is_cover }), 'Song saved')) onDone()
+      const { title, artist, musical_key, bpm, duration_seconds, structure, lyrics, doc_url, notes, is_cover } = s
+      const recordings = s.recordings.map((r) => ({ label: r.label.trim(), url: r.url.trim() }))
+      if (await run(() => db.update<Song>('songs', song.id, { title, artist, musical_key, bpm: bpm || null, duration_seconds, structure, lyrics, recordings, doc_url, notes, is_cover }), 'Song saved')) onDone()
     }}>
       <Section title="Song">
         <div className="grid gap-4 sm:grid-cols-6">
@@ -127,8 +122,7 @@ function SongForm({ song, onDone }: { song: Song; onDone: () => void }) {
             setLength(v)
             setS({ ...s, duration_seconds: parseDuration(v) })
           }} />
-          {link('Link to the recording', 'audio_url', 'https://drive.google.com/file/d/…')}
-          {link('Link to the document', 'doc_url', 'https://docs.google.com/document/d/…')}
+          <Field label="Link to the document" type="url" className="sm:col-span-6" placeholder="https://docs.google.com/document/d/…" value={s.doc_url} onChange={set('doc_url')} />
           <div className="sm:col-span-6"><TextArea label="Structure" rows={3} value={s.structure} onChange={set('structure')} placeholder="Intro, verse, chorus, verse, chorus, bridge, chorus ×2" /></div>
           <div className="sm:col-span-6"><TextArea label="Notes" rows={2} value={s.notes} onChange={set('notes')} placeholder="Capo 2, the singer starts alone" /></div>
           <label className="block text-sm sm:col-span-6">
@@ -137,6 +131,7 @@ function SongForm({ song, onDone }: { song: Song; onDone: () => void }) {
           </label>
         </div>
       </Section>
+      <RecordingsEditor song={s} list={s.recordings} onChange={(recordings) => setS((now) => ({ ...now, recordings }))} />
       <div className="flex flex-wrap gap-2">
         <button className="btn-primary" disabled={busy}>Save</button>
         <button type="button" className="btn-plain" onClick={onDone}>Cancel</button>

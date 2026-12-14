@@ -1,4 +1,5 @@
 import type { Setlist, SetlistItem, Song } from '../lib/types'
+import { addRecordings } from './recordings'
 import { parseSetlist, pullFacts, titleKey, withOwnWay } from './songImport'
 
 export interface Match {
@@ -22,8 +23,8 @@ export interface Matches {
   unknown: { title: string; setlist: string }[]
 }
 
-const FILLED = ['artist', 'musical_key', 'bpm', 'duration_seconds', 'structure', 'lyrics', 'audio_url', 'doc_url', 'notes'] as const
-const worth = (s: Song) => (s.lyrics ? 8 : 0) + (s.doc_url ? 4 : 0) + (s.audio_url ? 2 : 0) + (s.musical_key || s.bpm ? 1 : 0)
+const FILLED = ['artist', 'musical_key', 'bpm', 'duration_seconds', 'structure', 'lyrics', 'doc_url', 'notes'] as const
+const worth = (s: Song) => (s.lyrics ? 8 : 0) + (s.doc_url ? 4 : 0) + (s.recordings.length ? 2 : 0) + (s.musical_key || s.bpm ? 1 : 0)
 
 /** A key and tempo that ended up in the title or the artist go where they belong. */
 function tidy(song: Song): Song {
@@ -78,11 +79,15 @@ export function findMatches(songs: Song[], items: SetlistItem[], setlists: Setli
     const fill = (from: Partial<Song>) => {
       for (const f of FILLED) if (!final[f] && from[f]) Object.assign(final, { [f]: from[f] })
     }
-    for (const o of others) fill(o.now)
+    for (const o of others) {
+      fill(o.now)
+      final.recordings = addRecordings(final.recordings, o.now.recordings)
+    }
     for (const t of texts) fill({ musical_key: t.musical_key, bpm: t.bpm })
     for (const l of links) fill({ musical_key: l.musical_key ?? l.item.musical_key, bpm: l.bpm ?? l.item.bpm })
 
     const changes = Object.fromEntries((['title', ...FILLED] as const).filter((f) => final[f] !== best.old[f]).map((f) => [f, final[f]])) as Partial<Song>
+    if (final.recordings.length > best.old.recordings.length) changes.recordings = final.recordings
     const copy = { song_id: best.old.id, song_title: final.title, musical_key: final.musical_key, bpm: final.bpm, duration_seconds: final.duration_seconds }
     const updates: Match['items'] = texts.map((t) => ({
       id: t.item.id,

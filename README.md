@@ -101,7 +101,7 @@ database rules decide who sees what. Never put the Supabase `service_role` key o
   is open and connected. Google's access lasts about an hour. Replies outside the original Gmail conversation aren't seen.
 - Home tells admins what to do next per request: send a first reply, remind the band, or email the organizer once everyone
   answered. Answers that come in by chat or phone can be filled in on the request.
-- Songs live in one library (Setlists > Songs). Setlists show the library's current key and tempo. Recordings stay in Google
+- Songs live in one library (Setlists > Songs). Setlists show the library's current key and tempo. A song can have several recordings, which stay in Google
   Drive: whoever listens needs access to the file there.
 - Only admins see requests, emails, bookers and settings, and only they change gigs, payouts and rehearsals. The database
   enforces this, not just the screens. Members answer for themselves, read everything that is planned,

@@ -207,8 +207,7 @@ export default function ImportSongs() {
         <Section title="Recordings">
           <ul className="divide-y divide-bear-border">
             {sounds.map((s) => {
-              const [kind, id] = s.target.split(':')
-              const same = s.target && kind !== 'new' && sounds.find((x) => x.target === s.target) !== s
+              const [kind] = s.target.split(':')
               return (
                 <li key={s.file.id} className="grid gap-2 py-3 first:pt-0 last:pb-0">
                   <p className="text-sm break-words text-bear-muted">{s.file.name}</p>
@@ -220,9 +219,8 @@ export default function ImportSongs() {
                       {songs.filter((x) => !songDocs.some((d) => titleKey(d.title) === titleKey(x.title))).map((x) => <option key={x.id} value={`song:${x.id}`}>{x.title}</option>)}
                     </Select>
                     {kind === 'new' && <Field label="Title" value={s.title} onChange={(title) => changeSound(s.file.id, { title })} />}
+                    {s.target && <Field label="Name of this recording (optional)" placeholder="Without drums" value={s.label} onChange={(label) => changeSound(s.file.id, { label })} />}
                   </div>
-                  {same && <p className="text-sm text-bear-amber">Only the first recording of a song is used.</p>}
-                  {kind === 'song' && songs.find((x) => x.id === id)?.audio_url && <p className="text-sm text-bear-amber">This song already has a recording, which stays.</p>}
                 </li>
               )
             })}

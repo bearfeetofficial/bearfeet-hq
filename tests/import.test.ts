@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { Setlist, Song } from '../src/lib/types'
 import { tabTexts } from '../src/utils/docTabs'
-import { cleanText, findFacts, nameToSong, parseSetlist, planImport, pullFacts, suggest, titleKey } from '../src/utils/songImport'
+import { cleanText, findFacts, nameToSong, parseSetlist, planImport, pullFacts, recordingLabel, splitRecording, suggest, titleKey } from '../src/utils/songImport'
 
 const DOC = 'application/vnd.google-apps.document'
-const song = (title: string, extra: Partial<Song> = {}): Song => ({ id: `id-${title}`, title, artist: null, musical_key: null, bpm: null, duration_seconds: null, structure: null, lyrics: null, audio_url: null, doc_url: null, notes: null, is_cover: null, ...extra })
+const song = (title: string, extra: Partial<Song> = {}): Song => ({ id: `id-${title}`, title, artist: null, musical_key: null, bpm: null, duration_seconds: null, structure: null, lyrics: null, recordings: [], doc_url: null, notes: null, is_cover: null, ...extra })
 
 it('recognises the same song in different file names', () => {
   for (const n of ['Jolene', 'jolene (live).mp3', 'Jolène - chords.docx', 'JOLENE lyrics v2.pdf']) expect(titleKey(n)).toBe('jolene')
@@ -60,9 +60,9 @@ it('plans an import without replacing anything', () => {
 
   const plan = planImport(docs, sounds, library, [])
   expect(plan.create.map((s) => s.title)).toEqual(['Jolene', 'Wals', 'Los idee', 'Nieuw lied'])
-  expect(plan.create[0]).toMatchObject({ artist: 'Dolly Parton', musical_key: 'Am', audio_url: 'https://drive.google.com/file/d/a1/view', doc_url: 'https://docs.google.com/document/d/d1/edit' })
+  expect(plan.create[0]).toMatchObject({ artist: 'Dolly Parton', musical_key: 'Am', recordings: [{ label: '', url: 'https://drive.google.com/file/d/a1/view' }], doc_url: 'https://docs.google.com/document/d/d1/edit' })
   expect(plan.create[1]).toMatchObject({ lyrics: null, doc_url: 'https://drive.google.com/file/d/p1/view' })
-  expect(plan.update).toEqual([{ id: 'id-Home', changes: { doc_url: 'https://docs.google.com/document/d/d2/edit', audio_url: 'https://drive.google.com/file/d/a2/view' } }])
+  expect(plan.update).toEqual([{ id: 'id-Home', changes: { doc_url: 'https://docs.google.com/document/d/d2/edit', recordings: [{ label: 'live', url: 'https://drive.google.com/file/d/a2/view' }] } }])
   expect(plan.setlists[0].items.map((i) => [i.song_title, i.song_id === null])).toEqual([['Jolene', false], ['Home', false], ['Wals', false], ['Pauze', true], ['Nieuw lied', false]])
   expect(planImport(docs, sounds, library, [{ id: 's', title: 'zomer', notes: null } as Setlist]).setlists).toEqual([])
 })
@@ -129,5 +129,32 @@ describe('documents with tabs', () => {
     const all = planImport(docs.map((d) => ({ ...d, use: d.kind })), [], [], [])
     expect(all.setlists.map((s) => s.title)).toEqual(['Release', 'Release - Old idea'])
     expect(all.create.find((s) => s.title === 'Rosa')?.doc_url).toBe('https://docs.google.com/document/d/d/edit?tab=t.2')
+  })
+})
+
+describe('several recordings of a song', () => {
+  const songs = [song('Big Yellow Taxi', { artist: 'Joni Mitchell' }), song('Home'), song('Live Forever')]
+  it('finds the song and what the recording is', () => {
+    const read = (name: string) => { const r = splitRecording(name, songs); return [r.title, r.label, r.known] }
+    expect(read('Big Yellow Taxi.mp3')).toEqual(['Big Yellow Taxi', '', true])
+    expect(read('Big Yellow Taxi (no drums).mp3')).toEqual(['Big Yellow Taxi', 'no drums', true])
+    expect(read('big_yellow_taxi_bass_stem.wav')).toEqual(['Big Yellow Taxi', 'bass stem', true])
+    expect(read('02 - Joni Mitchell - Big Yellow Taxi - zonder drums.mp3')).toEqual(['Big Yellow Taxi', 'zonder drums', true])
+    expect(read('Drums - Home.wav')).toEqual(['Home', 'Drums', true])
+    expect(read('Live Forever live.mp3')).toEqual(['Live Forever', 'live', true])
+    expect(read('Home Sweet Home.mp3')).toEqual(['Home Sweet Home', '', false])
+    expect(read('Zomer - vocals.mp3')).toEqual(['Zomer', 'vocals', false])
+    expect(read('Drums.wav')).toEqual(['Drums', 'Drums', false])
+    expect(recordingLabel('Drums.wav', songs[1])).toBe('Drums')
+    expect(recordingLabel('Home (demo).mp3', songs[1])).toBe('demo')
+  })
+  it('adds them all, next to what is there, and never twice', () => {
+    const old = { label: 'Album', url: 'https://drive.google.com/open?id=aaaaaaaaaaaa' }
+    const library = [song('Home', { recordings: [old] })]
+    const files = [['aaaaaaaaaaaa', 'Home.mp3'], ['bbbbbbbbbbbb', 'Home - no drums.mp3'], ['cccccccccccc', 'Zomer - bass.wav'], ['dddddddddddd', 'Zomer - drums.wav']].map(([id, name]) => ({ id, name, mimeType: 'audio/mpeg' }))
+    const { docs, sounds } = suggest(files, new Map(), library)
+    const plan = planImport(docs, sounds, library, [])
+    expect(plan.update).toEqual([{ id: 'id-Home', changes: { recordings: [old, { label: 'no drums', url: 'https://drive.google.com/file/d/bbbbbbbbbbbb/view' }] } }])
+    expect(plan.create.map((s) => [s.title, s.recordings.map((r) => r.label)])).toEqual([['Zomer', ['bass', 'drums']]])
   })
 })

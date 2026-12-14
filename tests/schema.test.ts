@@ -422,3 +422,9 @@ it('lets admins choose the colors of songs, and everyone in the band see them', 
   expect(await q(MEMBER, `select color from song_colors where kind = 'own'`)).toEqual([{ color: '#123abc' }])
   expect(await q(MEMBER, 'select is_cover from songs')).toEqual([{ is_cover: null }])
 })
+
+it('keeps several recordings per song, as a list', async () => {
+  const list = [{ label: 'Without drums', url: 'https://a.test/1.mp3' }]
+  expect(await q(ADMIN, 'update songs set recordings = $1 returning recordings', [JSON.stringify(list)])).toEqual([{ recordings: list }])
+  await expect(q(ADMIN, `update songs set recordings = '{}'`)).rejects.toThrow(/check/)
+})

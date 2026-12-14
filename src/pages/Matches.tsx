@@ -13,7 +13,7 @@ export interface MatchScope {
   back?: { to: string; label: string }
 }
 
-const LABELS: [keyof Song, string][] = [['lyrics', 'lyrics and chords'], ['duration_seconds', 'length'], ['structure', 'structure'], ['audio_url', 'recording'], ['doc_url', 'document'], ['notes', 'notes']]
+const LABELS: [keyof Song, string][] = [['lyrics', 'lyrics and chords'], ['duration_seconds', 'length'], ['structure', 'structure'], ['recordings', 'recordings'], ['doc_url', 'document'], ['notes', 'notes']]
 
 function describe({ song, changes, linked, items, doubles }: Match): string[] {
   const other = LABELS.flatMap(([field, label]) => (changes[field] ? label : []))

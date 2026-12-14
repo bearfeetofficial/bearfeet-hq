@@ -21,10 +21,10 @@ await db.exec(`
   update members set is_essential = true where name = 'Charlie';
   update members set plays_weddings = true where name in ('Alex', 'Charlie');
   insert into setlists (title) values ('Summer set');
-  insert into songs (title, artist, musical_key, bpm, duration_seconds, structure, lyrics, audio_url, doc_url, is_cover) values
-    ('First Song', 'The Examples', 'G', 110, 215, 'Intro, verse, chorus', E'G        C\nLa la la la\nG        D\nLa la la', 'https://drive.google.com/file/d/abc123/view', null, true),
-    ('Second Song', null, 'Am', 92, 260, null, null, 'https://files.example.test/second.mp3', 'https://docs.google.com/document/d/doc123/edit', false),
-    ('Third Song', null, null, null, null, null, null, null, null, null);
+  insert into songs (title, artist, musical_key, bpm, duration_seconds, structure, lyrics, recordings, doc_url, is_cover) values
+    ('First Song', 'The Examples', 'G', 110, 215, 'Intro, verse, chorus', E'G        C\nLa la la la\nG        D\nLa la la', '[{"label":"","url":"https://drive.google.com/file/d/abc123/view"}]', null, true),
+    ('Second Song', null, 'Am', 92, 260, null, null, '[{"label":"","url":"https://files.example.test/second.mp3"},{"label":"Without drums","url":"https://drive.google.com/file/d/def456/view"}]', 'https://docs.google.com/document/d/doc123/edit', false),
+    ('Third Song', null, null, null, null, null, null, '[]', null, null);
   insert into setlist_items (setlist_id, position, song_title, musical_key, bpm, duration_seconds)
     select id, 1, 'First Song', 'G', 110, 215 from setlists union all
     select id, 2, 'Second Song', 'Am', 92, 260 from setlists;
