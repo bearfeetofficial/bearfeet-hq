@@ -1,3 +1,4 @@
+import { tabTexts, type DocTab } from '../utils/docTabs'
 import { askGoogle, loadScript } from './googleAuth'
 
 // "drive.file": Google gives access to the files picked in its own window, and refuses all the others.
@@ -7,6 +8,8 @@ export interface DriveFile {
   id: string
   name: string
   mimeType: string
+  /** Set when this is one tab of a document that has several. The id is then "document#tab". */
+  tab?: { title: string; document: string; first: boolean }
 }
 
 interface View {
@@ -84,8 +87,36 @@ const EXPORT: Record<string, string> = {
   'application/vnd.google-apps.spreadsheet': 'text/csv',
 }
 
+export interface ReadFile {
+  file: DriveFile
+  text: string | null
+}
+
+/** Reads a file. A Google document with several tabs gives one result per tab. */
+export async function readFile(file: DriveFile): Promise<{ parts: ReadFile[]; tabsUnknown: boolean }> {
+  let tabsUnknown = false
+  if (file.mimeType === 'application/vnd.google-apps.document') {
+    const query = 'includeTabsContent=true&suggestionsViewMode=PREVIEW_WITHOUT_SUGGESTIONS&fields=tabs(tabProperties,documentTab/body,childTabs)'
+    const res = await fetch(`https://docs.googleapis.com/v1/documents/${encodeURIComponent(file.id)}?${query}`, { headers: { Authorization: `Bearer ${token?.value}` } }).catch(() => null)
+    const all = res?.ok ? ((await res.json()) as { tabs?: DocTab[] }).tabs ?? [] : []
+    tabsUnknown = !res?.ok
+    if (all.length > 1 || all[0]?.childTabs?.length) {
+      const tabs = tabTexts(all)
+      if (tabs.length === 1) return { parts: [{ file, text: tabs[0].text }], tabsUnknown }
+      if (tabs.length) return {
+        tabsUnknown,
+        parts: tabs.map((t, i) => ({
+          text: t.text,
+          file: { ...file, id: `${file.id}#${t.id}`, name: i ? `${file.name} - ${t.title}` : file.name, tab: { title: t.title, document: file.name, first: !i } },
+        })),
+      }
+    }
+  }
+  return { parts: [{ file, text: await readText(file) }], tabsUnknown }
+}
+
 /** The text of a Google document, the first sheet of a spreadsheet, or a text file. Null for other kinds. */
-export async function readText(file: DriveFile): Promise<string | null> {
+async function readText(file: DriveFile): Promise<string | null> {
   const as = EXPORT[file.mimeType]
   if (!as && !file.mimeType.startsWith('text/')) return null
   const url = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}`

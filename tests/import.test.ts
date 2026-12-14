@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Setlist, Song } from '../src/lib/types'
+import { tabTexts } from '../src/utils/docTabs'
 import { cleanText, findFacts, nameToSong, parseSetlist, planImport, pullFacts, suggest, titleKey } from '../src/utils/songImport'
 
 const DOC = 'application/vnd.google-apps.document'
@@ -107,5 +108,26 @@ describe('keys and tempos in setlists', () => {
     expect(parseSetlist('Nr,Title,Key,BPM\n1,Jolene,Am,110\n2,Nieuw,G,90', 'x', [song('Jolene')], true).slice(1).map((l) => [l.title, l.musical_key, l.bpm])).toEqual([['Jolene', 'Am', 110], ['Nieuw', 'G', 90]])
     const lines = parseSetlist('Title\nKey\nBPM\nJolene\nAm\n110\nNieuw\nG\n90', 'x', [song('Jolene')])
     expect(lines.filter((l) => l.use === 'song').map((l) => [l.title, l.musical_key, l.bpm])).toEqual([['Jolene', 'Am', 110], ['Nieuw', 'G', 90]])
+  })
+})
+
+describe('documents with tabs', () => {
+  const p = (content: string) => ({ paragraph: { elements: [{ textRun: { content } }] } })
+  it('reads every tab, also tabs in tabs and tables', () => {
+    const cell = (text: string) => ({ content: [p(text + '\n')] })
+    expect(tabTexts([
+      { tabProperties: { tabId: 't.0', title: 'Final' }, documentTab: { body: { content: [{}, p('Jolene\t(Am)\n'), p('Home\u000bagain\n')] } }, childTabs: [{ tabProperties: { tabId: 't.1', title: 'Draft' }, documentTab: { body: { content: [{ table: { tableRows: [{ tableCells: [cell('Jolene'), cell('Am'), cell('110')] }] } }] } } }] },
+      { tabProperties: { tabId: 't.2', title: 'Empty' }, documentTab: { body: { content: [p('\n')] } } },
+    ])).toEqual([{ id: 't.0', title: 'Final', text: 'Jolene\t(Am)\nHome\nagain\n' }, { id: 't.1', title: 'Draft', text: 'Jolene\tAm\t110\n' }])
+  })
+  it('uses only the first tab, until you choose more', () => {
+    const tab = (id: string, title: string, first = false) => ({ id: `d#${id}`, name: first ? 'Release' : `Release - ${title}`, mimeType: DOC, tab: { title, document: 'Release', first } })
+    const files = [tab('t.0', 'Final', true), tab('t.1', 'Old idea'), tab('t.2', 'Rosa')]
+    const { docs } = suggest(files, new Map([['d#t.0', 'One (C), 90 BPM\nTwo (D), 91 BPM\nThree (E), 92 BPM'], ['d#t.1', 'One (C), 90 BPM\nTwo (D), 91 BPM\nFour (E), 92 BPM'], ['d#t.2', 'some lyrics']]), [])
+    expect(docs.map((d) => [d.use, d.kind, d.title])).toEqual([['setlist', 'setlist', 'Release'], ['skip', 'setlist', 'Release - Old idea'], ['skip', 'song', 'Rosa']])
+    expect(planImport(docs, [], [], [])).toMatchObject({ create: [{ title: 'One' }, { title: 'Two' }, { title: 'Three' }], setlists: [{ title: 'Release' }] })
+    const all = planImport(docs.map((d) => ({ ...d, use: d.kind })), [], [], [])
+    expect(all.setlists.map((s) => s.title)).toEqual(['Release', 'Release - Old idea'])
+    expect(all.create.find((s) => s.title === 'Rosa')?.doc_url).toBe('https://docs.google.com/document/d/d/edit?tab=t.2')
   })
 })

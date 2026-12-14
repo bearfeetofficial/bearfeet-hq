@@ -98,8 +98,13 @@ export const isSound = (f: DriveFile) => /^(audio|video)\//.test(f.mimeType)
 export const isDocument = (f: DriveFile) =>
   /^text\/|^application\/(pdf|msword|rtf|vnd\.google-apps\.(document|spreadsheet)|vnd\.openxmlformats-officedocument\.(wordprocessingml\.document|spreadsheetml\.sheet)|vnd\.oasis\.opendocument\.text)$/.test(f.mimeType)
 
+/** The document, also for one of its tabs. */
+export const documentId = (f: DriveFile) => f.id.split('#')[0]
+/** What a tab is about is in its own name, unless that is just "Tab 2". */
+const songName = (f: DriveFile) => (f.tab && !f.tab.first && !/^(tab|tabblad|onglet)\s*\d*$/i.test(f.tab.title) ? f.tab.title : f.name)
+
 export const fileLink = (f: DriveFile) =>
-  f.mimeType === 'application/vnd.google-apps.document' ? `https://docs.google.com/document/d/${f.id}/edit`
+  f.mimeType === 'application/vnd.google-apps.document' ? `https://docs.google.com/document/d/${documentId(f)}/edit${f.tab ? `?tab=${f.id.split('#')[1]}` : ''}`
   : f.mimeType === 'application/vnd.google-apps.spreadsheet' ? `https://docs.google.com/spreadsheets/d/${f.id}/edit`
   : `https://drive.google.com/file/d/${f.id}/view`
 
@@ -183,6 +188,8 @@ export function looksLikeSetlist(text: string, name: string, songs: Titled[], cs
 export interface ImportDoc extends Facts {
   file: DriveFile
   use: 'song' | 'setlist' | 'skip'
+  /** What it looks like: for a tab that isn't used yet */
+  kind: 'song' | 'setlist'
   title: string
   /** Null when the text can't be read, e.g. of a PDF: then only the link is kept */
   text: string | null
@@ -200,18 +207,20 @@ export const isCsv = (f: DriveFile) => f.mimeType === 'text/csv' || f.mimeType =
 /** What the checking screen starts with. `texts` holds the text per file id. */
 export function suggest(files: DriveFile[], texts: Map<string, string | null>, library: Song[]): { docs: ImportDoc[]; sounds: ImportSound[] } {
   const documents = files.filter(isDocument)
-  const named: Titled[] = [...library, ...documents.map((f) => nameToSong(f.name))]
+  const named: Titled[] = [...library, ...documents.filter((f) => !f.tab || f.tab.first).map((f) => nameToSong(f.name))]
   const seen = new Set<string>()
   const docs = documents.map((file): ImportDoc => {
     const raw = texts.get(file.id) ?? null
     const text = raw === null ? null : cleanText(raw)
     const facts = findFacts(text ?? '')
+    // Of a document with several tabs, often drafts, only the first one is used unless you choose more
+    const extra = file.tab && !file.tab.first
     if (text !== null && looksLikeSetlist(text, file.name, named.filter((s) => s.title !== nameToSong(file.name).title), isCsv(file)))
-      return { ...facts, file, use: 'setlist', title: file.name.replace(EXTENSION, ''), text, lineUse: {} }
-    const { title, artist } = nameToSong(file.name)
+      return { ...facts, file, use: extra ? 'skip' : 'setlist', kind: 'setlist', title: file.name.replace(EXTENSION, ''), text, lineUse: {} }
+    const { title, artist } = nameToSong(songName(file))
     const double = seen.has(titleKey(title))
-    seen.add(titleKey(title))
-    return { ...facts, file, use: double ? 'skip' : 'song', title, artist: facts.artist ?? artist, text, lineUse: {} }
+    if (!extra) seen.add(titleKey(title))
+    return { ...facts, file, use: double || extra ? 'skip' : 'song', kind: 'song', title, artist: facts.artist ?? artist, text, lineUse: {} }
   })
   const taken = new Set<string>()
   const sounds = files.filter(isSound).map((file): ImportSound => {

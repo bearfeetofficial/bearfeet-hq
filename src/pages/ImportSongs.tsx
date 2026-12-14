@@ -1,14 +1,14 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { FolderInput } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Empty, Field, Loading, NumberField, PageHeader, Section, Select } from '../components/ui'
-import { pickFiles, preloadPicker, readText, type DriveFile } from '../lib/driveApi'
+import { pickFiles, preloadPicker, readFile, type DriveFile, type ReadFile } from '../lib/driveApi'
 import { isGoogleConfigured, preloadGoogle } from '../lib/googleAuth'
 import { useRows, useRun } from '../lib/hooks'
 import { db } from '../lib/supabase'
 import type { Setlist, Song } from '../lib/types'
-import { isDocument, isSound, knownSongs, planImport, setlistLines, suggest, titleKey, type ImportDoc, type ImportPlan, type ImportSound, type SetlistLine } from '../utils/songImport'
+import { documentId, isDocument, isSound, knownSongs, planImport, setlistLines, suggest, titleKey, type ImportDoc, type ImportPlan, type ImportSound, type SetlistLine } from '../utils/songImport'
 
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
@@ -35,6 +35,7 @@ export default function ImportSongs() {
   const [docs, setDocs] = useState<ImportDoc[]>([])
   const [sounds, setSounds] = useState<ImportSound[]>([])
   const [reading, setReading] = useState(false)
+  const [tabsUnknown, setTabsUnknown] = useState(false)
   useEffect(() => {
     if (!isGoogleConfigured) return
     preloadGoogle().catch(() => {}) // reported after the click
@@ -48,17 +49,19 @@ export default function ImportSongs() {
   const choose = async () => {
     setReading(true)
     try {
-      const have = new Set([...docs, ...sounds].map((x) => x.file.id))
+      const have = new Set([...docs, ...sounds].map((x) => documentId(x.file)))
       const files = (await pickFiles()).filter((f) => !have.has(f.id))
       const usable = files.filter((f) => isDocument(f) || isSound(f))
       if (usable.length < files.length) toast(`${count(files.length - usable.length, 'file')} skipped: not a document or a recording`)
-      const texts = new Map<string, string | null>()
+      const read = new Map<string, ReadFile[]>()
       const failed: { file: DriveFile; error: unknown }[] = []
       const toRead = usable.filter(isDocument)
       for (let i = 0; i < toRead.length; i += 5)
         await Promise.all(toRead.slice(i, i + 5).map(async (file) => {
           try {
-            texts.set(file.id, await readText(file))
+            const { parts, tabsUnknown } = await readFile(file)
+            read.set(file.id, parts)
+            if (tabsUnknown) setTabsUnknown(true)
           } catch (error) {
             failed.push({ file, error })
           }
@@ -68,7 +71,8 @@ export default function ImportSongs() {
         toast.error(`Could not read ${failed.length === 1 ? failed[0].file.name : count(failed.length, 'file')}. ${reason}`, { duration: 12000 })
       }
       const bad = new Set(failed.map((f) => f.file.id))
-      const found = suggest([...docs.map((d) => d.file), ...sounds.map((s) => s.file), ...usable.filter((f) => !bad.has(f.id))], new Map([...docs.map((d) => [d.file.id, d.text] as const), ...texts]), songs)
+      const fresh = usable.filter((f) => !bad.has(f.id)).flatMap((file) => read.get(file.id) ?? [{ file, text: null }])
+      const found = suggest([...docs.map((d) => d.file), ...sounds.map((s) => s.file), ...fresh.map((f) => f.file)], new Map([...docs.map((d) => ({ file: d.file, text: d.text })), ...fresh].map((f) => [f.file.id, f.text])), songs)
       // Keep what was already changed on this screen
       setDocs(found.docs.map((d) => docs.find((x) => x.file.id === d.file.id) ?? d))
       setSounds(found.sounds.map((s) => sounds.find((x) => x.file.id === s.file.id) ?? s))
@@ -117,13 +121,44 @@ export default function ImportSongs() {
         </Section>
       )}
 
-      {docs.map((d) => {
+      {tabsUnknown && (
+        <p className="card mb-3 text-sm text-bear-amber">The app couldn't check if your documents have tabs, so all tabs of a document are put together as one. To choose tabs, switch on the Google Docs API in your Google project, then reload this page and choose the files again.</p>
+      )}
+      {docs.map((d, at) => {
+        const tabs = d.file.tab && docs.findIndex((x) => documentId(x.file) === documentId(d.file)) === at ? docs.filter((x) => documentId(x.file) === documentId(d.file)) : null
+        const chooser = tabs && (
+          <section className="card mb-3" aria-label={`Tabs of ${d.file.tab!.document}`}>
+            <p className="font-medium break-words">{d.file.tab!.document}</p>
+            <p className="mt-1 text-sm text-bear-muted">This document has {tabs.length} tabs. Tick the ones you want to import.</p>
+            <ul className="mt-3 divide-y divide-bear-border">
+              {tabs.map((t) => (
+                <li key={t.file.id} className="py-3 last:pb-0">
+                  <label className="flex items-start gap-3">
+                    <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-bear-amber" checked={t.use !== 'skip'} onChange={(e) => changeDoc(t.file.id, { use: e.target.checked ? t.kind : 'skip' })} />
+                    <span className="min-w-0 flex-1 break-words">
+                      {t.file.tab!.title}
+                      <span className="block text-sm text-bear-muted">{t.kind === 'setlist' ? `Looks like a setlist with ${count(setlistLines(t, known).filter((l) => l.use === 'song').length, 'song')}` : 'Looks like a song or other text'}</span>
+                    </span>
+                  </label>
+                  <details className="mt-2 ml-8 text-sm"><summary className="link cursor-pointer">Show what's in it</summary><pre className="mt-2 max-h-80 overflow-auto font-mono text-xs whitespace-pre-wrap">{t.text}</pre></details>
+                </li>
+              ))}
+            </ul>
+            <button className="link mt-3 text-sm" onClick={() => {
+              const all = tabs.every((t) => t.use !== 'skip')
+              setDocs(docs.map((x) => (!tabs.includes(x) ? x : all ? { ...x, use: x.file.tab!.first ? x.kind : 'skip' } : x.use === 'skip' ? { ...x, use: x.kind } : x)))
+            }}>{tabs.every((t) => t.use !== 'skip') ? 'Only the first tab' : 'Tick all tabs'}</button>
+          </section>
+        )
+        if (d.file.tab && d.use === 'skip') return <Fragment key={d.file.id}>{chooser}</Fragment>
         const change = (changes: Partial<ImportDoc>) => changeDoc(d.file.id, changes)
         const note = noteFor(d)
         return (
-          <section key={d.file.id} className="card mb-3" aria-label={d.file.name}>
+          <Fragment key={d.file.id}>
+          {chooser}
+          <section className="card mb-3" aria-label={d.file.name}>
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="min-w-0 flex-1 basis-40 text-sm break-words text-bear-muted">{d.file.name}</p>
+              <p className="min-w-0 flex-1 basis-40 text-sm break-words text-bear-muted">{d.file.tab ? `${d.file.tab.document} › ${d.file.tab.title}` : d.file.name}</p>
               <Select label={`Use ${d.file.name} as`} hideLabel value={d.use} onChange={(v) => change({ use: v as ImportDoc['use'] })}>
                 <option value="song">Song</option>
                 {d.text !== null && <option value="setlist">Setlist</option>}
@@ -164,6 +199,7 @@ export default function ImportSongs() {
               </>
             )}
           </section>
+          </Fragment>
         )
       })}
 
