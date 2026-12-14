@@ -35,9 +35,10 @@ export default function SongDetail() {
       {!next && <ArrowLeft size={16} className="shrink-0" aria-hidden />}<span className="truncate">{item.song_title}</span>{next && <ArrowRight size={16} className="shrink-0" aria-hidden />}
     </Link>
   )
+  // Google's player is 206 pixels high: anything lower cuts off its waveform
   const links = [
-    { title: 'Recording', url: webLink(song.audio_url), height: 'h-28' },
-    { title: 'Document', url: webLink(song.doc_url), height: 'h-[70vh]' },
+    { title: 'Recording', url: webLink(song.audio_url), look: 'h-52 bg-bear-bg3' },
+    { title: 'Document', url: webLink(song.doc_url), look: 'h-[70vh] bg-white' },
   ].filter((l) => l.url)
 
   return (
@@ -57,7 +58,7 @@ export default function SongDetail() {
           </div>
           {links.length > 0 && (
             <div className="mb-5 grid gap-3">
-              {links.map((l) => <Media key={l.title} title={l.title} url={l.url!} height={l.height} />)}
+              {links.map((l) => <Media key={l.title} title={l.title} url={l.url!} look={l.look} />)}
             </div>
           )}
           {song.structure && <Section title="Structure"><p className="whitespace-pre-wrap">{song.structure}</p></Section>}
@@ -75,7 +76,7 @@ export default function SongDetail() {
 }
 
 /** Plays or shows it right here where possible. Nothing is loaded from Google before you ask for it. */
-function Media({ title, url, height }: { title: string; url: string; height: string }) {
+function Media({ title, url, look }: { title: string; url: string; look: string }) {
   const [open, setOpen] = useState(false)
   const preview = googlePreview(url)
   const isAudio = /\.(mp3|m4a|wav|ogg|aac)(\?|$)/i.test(url)
@@ -89,7 +90,7 @@ function Media({ title, url, height }: { title: string; url: string; height: str
         </span>
       </div>
       {isAudio && !preview && <audio className="mt-3 w-full" controls preload="none" src={url} />}
-      {open && preview && <iframe className={`mt-3 w-full rounded-lg bg-white ${height}`} src={preview} title={title} allow="autoplay" />}
+      {open && preview && <iframe className={`mt-3 w-full rounded-lg ${look}`} src={preview} title={title} allow="autoplay" />}
     </div>
   )
 }
