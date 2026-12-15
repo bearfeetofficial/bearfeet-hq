@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react'
-import { ArrowLeft, MapPin } from 'lucide-react'
+import { createContext, useContext, useState, type ReactNode } from 'react'
+import { ArrowLeft, ChevronDown, MapPin } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { mapUrl } from '../utils/format'
 import { tint } from '../utils/colors'
@@ -35,7 +35,36 @@ export function PageHeader({ title, back, children }: { title: string; back?: { 
   )
 }
 
+const InCategory = createContext(false)
+
+/** A card that stays closed until you tap it. Sections inside it lose their own card. */
+export function Category({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+  return (
+    <details className="group card mb-3 p-0">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl p-4 [&::-webkit-details-marker]:hidden">
+        <span className="min-w-0">
+          <span className="block font-semibold">{title}</span>
+          {hint && <span className="block truncate text-sm text-bear-muted">{hint}</span>}
+        </span>
+        <ChevronDown size={20} aria-hidden className="shrink-0 text-bear-muted transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="divide-y divide-bear-border border-t border-bear-border px-4">
+        <InCategory.Provider value>{children}</InCategory.Provider>
+      </div>
+    </details>
+  )
+}
+
 export function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+  if (useContext(InCategory)) return (
+    <section className="py-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-bear-muted">{title}</h3>
+        {action}
+      </div>
+      {children}
+    </section>
+  )
   return (
     <section className="card mb-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">

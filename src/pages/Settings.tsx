@@ -3,7 +3,7 @@ import { FileUp, LogOut, Moon, Plus, Sun, SunMoon } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { AppVersion } from '../components/AppVersion'
 import { BusyTimes } from '../components/BusyTimes'
-import { Badge, Field, Loading, NumberField, PageHeader, Section, TextArea } from '../components/ui'
+import { Badge, Category, Field, Loading, NumberField, PageHeader, Section, TextArea } from '../components/ui'
 import { useMe } from '../lib/auth'
 import { useColors, useMembers, useRows, useRun, useSettings } from '../lib/hooks'
 import { db, supabase } from '../lib/supabase'
@@ -25,6 +25,12 @@ export default function Settings() {
       <PageHeader title="Settings">
         <button className="btn-plain" onClick={() => supabase.auth.signOut()}><LogOut size={16} aria-hidden /> Log out</button>
       </PageHeader>
+      <Category title="You" hint="Busy times, light or dark, password">
+        <BusyForm />
+        <Section title="Light or dark"><ThemeSwitch /></Section>
+        <PasswordForm />
+      </Category>
+      <Category title="Band" hint={me.is_admin ? 'Members, band name, travel and pot' : 'Members and your own details'}>
       <Section title="Band members" action={me.is_admin && <button className="btn-plain" onClick={() => setOpen('new')}><Plus size={16} aria-hidden /> Add member</button>}>
         {open === 'new' && <MemberForm onDone={close} />}
         <ul className="divide-y divide-bear-border">
@@ -50,12 +56,19 @@ export default function Settings() {
           ))}
         </ul>
       </Section>
-      <BusyForm />
       {settings && <BandForm settings={settings} />}
-      {me.is_admin && <WeddingFileForm />}
-      {me.is_admin && <ColorForm />}
-      <Section title="Light or dark"><ThemeSwitch /></Section>
-      <PasswordForm />
+      </Category>
+      {me.is_admin && settings && (
+        <Category title="Emails and replies" hint="Which emails, AI facts, standard replies">
+          <ReplyForm settings={settings} />
+          <WeddingFileForm />
+        </Category>
+      )}
+      {me.is_admin && (
+        <Category title="Songs" hint="Colors for songs and setlists">
+          <ColorForm />
+        </Category>
+      )}
       <AppVersion />
     </>
   )
@@ -152,30 +165,44 @@ function BandForm({ settings }: { settings: BandSettings }) {
     <Section title="Band defaults">
       <form className="grid gap-4 sm:grid-cols-3" onSubmit={(e) => {
         e.preventDefault()
-        const { band_name, default_km_rate, default_band_cut_pct, gmail_query, min_players, reply_notes, wedding_reply, event_reply } = s
-        run(() => db.update<BandSettings>('band_settings', 1, { band_name, default_km_rate, default_band_cut_pct, gmail_query, min_players, reply_notes, wedding_reply, event_reply }), 'Saved')
+        const { band_name, default_km_rate, default_band_cut_pct, min_players } = s
+        run(() => db.update<BandSettings>('band_settings', 1, { band_name, default_km_rate, default_band_cut_pct, min_players }), 'Saved')
       }}>
         <Field label="Band name" required value={s.band_name} onChange={(v) => setS({ ...s, band_name: v })} />
         <NumberField label="Travel per km (€)" value={s.default_km_rate} empty={0} onNumber={(v) => setS({ ...s, default_km_rate: v })} />
         <NumberField label="Band pot (%)" max="100" value={s.default_band_cut_pct} empty={0} onNumber={(v) => setS({ ...s, default_band_cut_pct: v })} />
-        <Field label="Which emails to look through" required className="sm:col-span-3" hint="Works like the Gmail search box. The app picks out possible gig requests in your browser, and only those go to the AI."
-          value={s.gmail_query} onChange={(v) => setS({ ...s, gmail_query: v })} />
         <NumberField label="Fewest players for a gig" step="1" min="1" value={s.min_players} empty={1} onNumber={(v) => setS({ ...s, min_players: v })} />
-        <div className="sm:col-span-3">
+        <p className="text-sm text-bear-muted sm:col-span-3">New rates apply to new gigs. Existing gigs keep their own.</p>
+        <div><button className="btn-primary" disabled={busy}>Save</button></div>
+      </form>
+    </Section>
+  )
+}
+
+function ReplyForm({ settings }: { settings: BandSettings }) {
+  const { run, busy } = useRun()
+  const [s, setS] = useState(settings)
+  return (
+    <Section title="Emails and replies">
+      <form className="grid gap-4" onSubmit={(e) => {
+        e.preventDefault()
+        const { gmail_query, reply_notes, wedding_reply, event_reply } = s
+        run(() => db.update<BandSettings>('band_settings', 1, { gmail_query, reply_notes, wedding_reply, event_reply }), 'Saved')
+      }}>
+        <Field label="Which emails to look through" required hint="Works like the Gmail search box. The app picks out possible gig requests in your browser, and only those go to the AI."
+          value={s.gmail_query} onChange={(v) => setS({ ...s, gmail_query: v })} />
+        <div>
           <TextArea label="What the AI may tell organizers about the band" rows={5} value={s.reply_notes} onChange={(v) => setS({ ...s, reply_notes: v || null })}
             placeholder={'Acoustic folk, 2 sets of 45 minutes.\nWe bring our own PA for up to 100 people.\nWe need parking close to the entrance and a warm meal.'} />
           <p className="mt-1 text-xs text-bear-muted">The AI only uses facts from here, the request and the email.</p>
         </div>
-        <div className="sm:col-span-3">
-          <TextArea label="Your standard first reply to wedding requests" rows={10} value={s.wedding_reply} onChange={(v) => setS({ ...s, wedding_reply: v || null })}
-            placeholder={'Dag {name},\n\nProficiat met jullie trouwplannen! …'} />
-        </div>
-        <div className="sm:col-span-3">
+        <TextArea label="Your standard first reply to wedding requests" rows={10} value={s.wedding_reply} onChange={(v) => setS({ ...s, wedding_reply: v || null })}
+          placeholder={'Dag {name},\n\nProficiat met jullie trouwplannen! …'} />
+        <div>
           <TextArea label="Your standard first reply to other requests" rows={10} value={s.event_reply} onChange={(v) => setS({ ...s, event_reply: v || null })}
             placeholder={'Dag {name},\n\nBedankt voor je aanvraag! We vragen na wie er op {date} kan spelen …'} />
           <p className="mt-1 text-xs text-bear-muted">In both: write {'{name}'} and {'{date}'} where their name and the date belong.</p>
         </div>
-        <p className="text-sm text-bear-muted sm:col-span-3">New rates apply to new gigs. Existing gigs keep their own.</p>
         <div><button className="btn-primary" disabled={busy}>Save</button></div>
       </form>
     </Section>
