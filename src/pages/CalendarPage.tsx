@@ -7,7 +7,7 @@ import { Doubles } from '../components/Doubles'
 import { FreeDays } from '../components/FreeDays'
 import { NewGig } from '../components/NewGig'
 import { NewRehearsal } from '../components/NewRehearsal'
-import { Badge, Empty, Loading, PageHeader, RowLink, Section } from '../components/ui'
+import { Badge, Category, Empty, Loading, PageHeader, RowLink, Section } from '../components/ui'
 import { useMe } from '../lib/auth'
 import { busyTimes, eventId, listEvents } from '../lib/bandCalendar'
 import { useCalendar } from '../lib/calendar'
@@ -16,7 +16,7 @@ import { connectCalendar, connectGoogle, hasCalendar, isConnected, isGoogleConfi
 import { useRows, useRun } from '../lib/hooks'
 import type { BandGig, Gig, GigPayout, Inquiry, MemberBusy, Rehearsal } from '../lib/types'
 import { interval, overlaps, rulesOn } from '../utils/availability'
-import { KINDS, myGig, rehearsalKind, type Kind } from '../utils/events'
+import { KINDS, looksLikeCreation, looksLikeRehearsal, myGig, rehearsalKind, type Kind } from '../utils/events'
 import { longDate, shortDate, timeRange, today } from '../utils/format'
 
 export type Tab = 'all' | 'gigs' | 'rehearsals'
@@ -42,7 +42,7 @@ const stored = <T extends string>(key: string, fallback: T, allowed: T[]) => {
 export default function CalendarPage({ tab }: { tab: Tab }) {
   const me = useMe()
   const link = useCalendar()
-  const [view, setView] = useState<View>(() => stored('calendar-view', 'list', ['list', 'month']))
+  const [view, setView] = useState<View>(() => stored('calendar-view', 'month', ['list', 'month']))
   const [mine, setMine] = useState(() => localStorage.getItem('calendar-mine') === 'on')
   const [month, setMonth] = useState(() => iso(startOfMonth(new Date())))
   const [day, setDay] = useState(today())
@@ -74,7 +74,7 @@ export default function CalendarPage({ tab }: { tab: Tab }) {
     },
   })
   const events = useQuery({
-    queryKey: ['band-events', from], enabled: view === 'month' && google && Boolean(link.account) && hasCalendar(), retry: false,
+    queryKey: ['band-events', from], enabled: google && Boolean(link.account) && hasCalendar(), retry: false,
     queryFn: async () => {
       guard(hasCalendar())
       return (await mailbox()).toLowerCase() === link.account!.toLowerCase() ? listEvents(from, until) : []
@@ -105,10 +105,12 @@ export default function CalendarPage({ tab }: { tab: Tab }) {
       start: i.start_time ?? '', to: `/inquiries/${i.id}`, past: false,
     })),
     ...(events.data ?? []).filter((e) => !e.made && !known.has(e.id)).map((e) => ({
-      key: e.id, date: e.date, kind: 'In Google' as const, title: e.title || 'No title', place: e.location ?? '', hours: e.start ? timeRange(e.start, e.end) : 'All day', start: e.start ?? '', past: e.date < now,
+      key: e.id, date: e.date, kind: 'In Google' as const, title: e.title || 'No title', place: e.location ?? '', hours: e.start ? timeRange(e.start, e.end) : 'All day', start: e.start ?? '', to: '/calendar/import', past: e.date < now,
+      badge: looksLikeCreation(e.title) ? { label: 'Creation day?', tone: 'grey' as const } : looksLikeRehearsal(e.title) ? { label: 'Rehearsal?', tone: 'grey' as const } : undefined,
     })),
   ].filter((i) => SHOWS[tab].includes(i.kind)).sort((a, b) => `${a.date}${a.start}`.localeCompare(`${b.date}${b.start}`))
 
+  const outside = items.filter((i) => i.kind === 'In Google' && !i.past).length
   /** Only ever your own: when you are busy, never someone else. Weekly times only count where they get in the way. */
   const busyOn = (date: string, during?: Item): string[] => {
     if (!mine) return []
@@ -181,6 +183,12 @@ export default function CalendarPage({ tab }: { tab: Tab }) {
       )}
       {me.is_admin && tab !== 'rehearsals' && <Doubles gigs={(gigs.data ?? []) as Gig[]} />}
 
+      {me.is_admin && outside > 0 && (
+        <p className="mb-4 rounded-xl border border-bear-border p-3 text-sm">
+          {outside === 1 ? '1 entry' : `${outside} entries`} in the band's Google Calendar {outside === 1 ? "isn't" : "aren't"} in the app yet, so only you see {outside === 1 ? 'it' : 'them'} here.{' '}
+          <Link className="link" to="/calendar/import">Take {outside === 1 ? 'it' : 'them'} over</Link>
+        </p>
+      )}
       {view === 'list' ? (
         <ListView items={items} tab={tab} busyOn={busyOn} shown={shown} more={() => setShown(shown + PAST_STEP * 3)} />
       ) : (
@@ -193,7 +201,7 @@ export default function CalendarPage({ tab }: { tab: Tab }) {
 
       {me.is_admin && link.account && (
         <p className="mt-6 flex flex-wrap items-center gap-3 text-sm text-bear-muted">
-          {view === 'month' && !google && (
+          {!google && (
             <button className="link" disabled={busy} onClick={() => run(async () => {
               await connectCalendar()
               setGoogle(true)
@@ -241,13 +249,14 @@ function ListView({ items, tab, busyOn, shown, more }: { items: Item[]; tab: Tab
         </section>
       ))}
       {past.length > 0 && (
-        <section className="mt-8">
-          <h2 className="mb-3 font-semibold">{tab === 'gigs' ? 'Past and cancelled' : 'Past'}</h2>
-          <div className="grid gap-2">
-            {past.slice(0, shown).map((i) => <Row key={i.key} item={i} busy={[]} showKind={tab === 'all' || i.kind !== SHOWS[tab][0]} />)}
-          </div>
-          {past.length > shown && <button className="btn-plain mt-3" onClick={more}>Show older ({past.length - shown} more)</button>}
-        </section>
+        <div className="mt-8">
+          <Category title={tab === 'gigs' ? 'Past and cancelled' : 'Past'} hint={`${past.length} ${past.length === 1 ? 'event' : 'events'}`}>
+            <div className="grid gap-2 py-4">
+              {past.slice(0, shown).map((i) => <Row key={i.key} item={i} busy={[]} showKind={tab === 'all' || i.kind !== SHOWS[tab][0]} />)}
+              {past.length > shown && <button className="btn-plain mt-1 justify-self-start" onClick={more}>Show older ({past.length - shown} more)</button>}
+            </div>
+          </Category>
+        </div>
       )}
     </>
   )
