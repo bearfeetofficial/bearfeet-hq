@@ -175,7 +175,7 @@ function GigEditor({ gig, payouts, members, reload }: { gig: Gig; payouts: GigPa
             </Select>
           </div>
         )}
-        {money.warnings.map((w) => <p key={w} role="alert" className="mb-3 text-sm text-bear-amber">{w}</p>)}
+        {money.warnings.map((w) => <p key={w} role="alert" className="mb-3 text-sm text-bear-gold">{w}</p>)}
         <dl className="ml-auto grid max-w-xs grid-cols-2 gap-y-1 text-sm tabular-nums [&_dd]:text-right [&_dt]:text-bear-muted">
           <dt>Fee</dt><dd>{euro(g.gross_fee)}</dd>
           {money.bandCutAmount > 0 && <><dt>Band pot</dt><dd>−{euro(money.bandCutAmount)}</dd></>}

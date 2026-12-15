@@ -29,16 +29,16 @@ export function Layout() {
     document.title = `${news ? `(${news}) ` : ''}Bearfeet HQ`
   }, [news])
   const dot = (to: string) => to === '/inquiries' && news > 0 && (
-    <span className="block rounded-full bg-bear-amber px-1.5 text-xs leading-4 whitespace-nowrap font-semibold text-bear-bg tabular-nums">{news}<span className="sr-only"> new in your email</span></span>
+    <span className="block rounded-full bg-bear-amber px-1.5 text-xs leading-4 whitespace-nowrap font-semibold text-bear-on-amber tabular-nums">{news}<span className="sr-only"> new in your email</span></span>
   )
   return (
     <div className="min-h-dvh md:flex print:block">
       <aside className="hidden w-56 shrink-0 border-r border-bear-border p-4 md:block print:hidden">
-        <p className="px-3 pt-2 pb-6 text-lg font-semibold text-bear-amber">{bandName}</p>
+        <p className="px-3 pt-2 pb-6 text-lg font-semibold text-bear-gold">{bandName}</p>
         <nav className="sticky top-4 grid gap-1">
           {nav.map(({ to, label, also, icon: Icon }) => (
             <NavLink key={to} to={to} end={to === '/'}
-              className={({ isActive }) => `flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${isActive || (also && pathname.startsWith(also)) ? 'bg-bear-bg4 text-bear-amber' : 'text-bear-muted hover:text-bear-text'}`}>
+              className={({ isActive }) => `flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${isActive || (also && pathname.startsWith(also)) ? 'bg-bear-bg4 text-bear-gold' : 'text-bear-muted hover:text-bear-text'}`}>
               <Icon size={18} aria-hidden /> {label} {dot(to)}
             </NavLink>
           ))}
@@ -50,7 +50,7 @@ export function Layout() {
       <nav className="fixed inset-x-0 bottom-0 z-10 grid auto-cols-fr grid-flow-col border-t border-bear-border bg-bear-bg2 pb-[env(safe-area-inset-bottom)] md:hidden print:hidden">
         {nav.map(({ to, label, also, icon: Icon }) => (
           <NavLink key={to} to={to} end={to === '/'}
-            className={({ isActive }) => `flex flex-col items-center gap-1 py-2.5 text-[10px] ${isActive || (also && pathname.startsWith(also)) ? 'text-bear-amber' : 'text-bear-muted'}`}>
+            className={({ isActive }) => `flex flex-col items-center gap-1 py-2.5 text-[10px] ${isActive || (also && pathname.startsWith(also)) ? 'text-bear-gold' : 'text-bear-muted'}`}>
             <span className="relative"><Icon size={20} aria-hidden /><span className="absolute -top-1.5 left-3">{dot(to)}</span></span> {label}
           </NavLink>
         ))}

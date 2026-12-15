@@ -118,7 +118,7 @@ export default function Songs() {
       {picked && (
         <div className="card sticky top-0 z-[5] mb-4">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-            <span className="font-semibold">{count(picked.length)} selected{unseen > 0 && <span className="font-normal text-bear-amber"> · {unseen} not shown by your filters</span>}</span>
+            <span className="font-semibold">{count(picked.length)} selected{unseen > 0 && <span className="font-normal text-bear-gold"> · {unseen} not shown by your filters</span>}</span>
             <button className="link text-sm" onClick={() => setPicked(null)}>Done</button>
           </div>
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">

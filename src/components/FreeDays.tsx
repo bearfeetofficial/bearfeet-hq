@@ -111,7 +111,7 @@ export function FreeDays({ onPlan }: { onPlan: (date: string, start: string, end
       </div>
       {found && (
         <div className="mt-5" aria-live="polite">
-          {found.notes.map((n) => <p key={n} className="mb-2 text-sm text-bear-amber">{n}</p>)}
+          {found.notes.map((n) => <p key={n} className="mb-2 text-sm text-bear-gold">{n}</p>)}
           {found.choices.length === 0 && <Empty>No day works for everyone. Try a shorter rehearsal, more weeks, or leave someone out.</Empty>}
           <ul className="divide-y divide-bear-border">
             {found.choices.map((c) => c.slots.map((s) => (

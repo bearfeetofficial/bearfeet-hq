@@ -124,7 +124,7 @@ export default function CalendarPage() {
             <button key={date} onClick={() => setDay(date)} aria-pressed={day === date}
               aria-label={[longDate(date), ...here.map((i) => `${i.kind}: ${i.title}`), taken && 'You have something'].filter(Boolean).join('. ')}
               className={`flex min-h-14 min-w-0 flex-col gap-1 rounded-lg border p-1 text-left text-xs md:min-h-24 ${day === date ? 'border-bear-amber' : 'border-bear-border'} ${isSameMonth(d, parseISO(month)) ? 'bg-bear-bg2' : 'opacity-40'}`}>
-              <span className={date === today() ? 'font-bold text-bear-amber' : ''}>{d.getDate()}</span>
+              <span className={date === today() ? 'font-bold text-bear-gold' : ''}>{d.getDate()}</span>
               <span className="flex flex-wrap gap-1 md:grid md:w-full">
                 {here.map((i) => (
                   <span key={i.key} className="flex min-w-0 items-center gap-1">
@@ -157,8 +157,8 @@ export default function CalendarPage() {
             {dayBusy.map((b, i) => <li key={i}><span className="font-medium">You</span> <span className="text-bear-muted">are busy {b.hours}</span></li>)}
           </ul>
         )}
-        {[taken.error, events.error].map((e, i) => e && <p key={i} className="mt-3 text-sm text-bear-amber" role="alert">{e.message} {e.message === RECONNECT && <button className="link" onClick={() => setGoogle(false)}>OK</button>}</p>)}
-        {unshared && <p className="mt-3 text-sm text-bear-amber">No access to your own calendar. Share it with the Gmail address you connect here.</p>}
+        {[taken.error, events.error].map((e, i) => e && <p key={i} className="mt-3 text-sm text-bear-gold" role="alert">{e.message} {e.message === RECONNECT && <button className="link" onClick={() => setGoogle(false)}>OK</button>}</p>)}
+        {unshared && <p className="mt-3 text-sm text-bear-gold">No access to your own calendar. Share it with the Gmail address you connect here.</p>}
       </Section>
       {me.is_admin && isGoogleConfigured && <BandCalendar />}
     </>
@@ -182,7 +182,7 @@ function BandCalendar() {
             Confirmed gigs and rehearsals go to the calendar of <span className="text-bear-text">{account}</span>, and follow changes while you are connected with Google.
             {' '}Change those in the app, not in Google. Events you made in Google yourself are never changed.
           </p>
-          <p className="mb-3 text-sm" aria-live="polite">{syncing ? 'Updating…' : problem ? <span className="text-bear-amber">{problem}</span> : syncedAt ? `Up to date since ${format(syncedAt, 'HH:mm')}` : 'Not updated since you opened the app.'}</p>
+          <p className="mb-3 text-sm" aria-live="polite">{syncing ? 'Updating…' : problem ? <span className="text-bear-gold">{problem}</span> : syncedAt ? `Up to date since ${format(syncedAt, 'HH:mm')}` : 'Not updated since you opened the app.'}</p>
           <div className="flex flex-wrap gap-2">
             <button className="btn-primary" disabled={syncing} onClick={sync}><CalendarCheck size={16} aria-hidden /> Update now</button>
             <Link className="btn-plain" to="/calendar/import">Take over gigs from Google</Link>

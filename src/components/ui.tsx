@@ -52,7 +52,7 @@ export function Empty({ children }: { children: ReactNode }) {
 }
 
 const TONES = {
-  amber: 'bg-bear-amber/15 text-bear-amber',
+  amber: 'bg-bear-amber/15 text-bear-gold',
   green: 'bg-bear-green/15 text-bear-green',
   red: 'bg-bear-red/15 text-bear-red',
   blue: 'bg-bear-blue/15 text-bear-blue',

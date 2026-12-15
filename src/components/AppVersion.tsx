@@ -36,7 +36,7 @@ export function AppVersion() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="text-sm">
           {__VERSION_DATE__ && <p className="text-bear-muted">Your version is from {format(parseISO(__VERSION_DATE__), "d MMMM yyyy 'at' HH:mm")}</p>}
-          <p role="status" className={state === 'latest' ? 'text-bear-green' : 'text-bear-amber'}>{message}</p>
+          <p role="status" className={state === 'latest' ? 'text-bear-green' : 'text-bear-gold'}>{message}</p>
         </div>
         {state === 'outdated'
           ? <button className="btn-primary" onClick={() => location.reload()}><RefreshCw size={16} aria-hidden /> Update now</button>

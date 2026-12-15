@@ -124,7 +124,7 @@ export default function ImportSongs() {
       )}
 
       {tabsUnknown && (
-        <p className="card mb-3 text-sm text-bear-amber">The app couldn't check if your documents have tabs, so all tabs of a document are put together as one. To choose tabs, switch on the Google Docs API in your Google project, then reload this page and choose the files again.</p>
+        <p className="card mb-3 text-sm text-bear-gold">The app couldn't check if your documents have tabs, so all tabs of a document are put together as one. To choose tabs, switch on the Google Docs API in your Google project, then reload this page and choose the files again.</p>
       )}
       {docs.map((d, at) => {
         const tabs = d.file.tab && docs.findIndex((x) => documentId(x.file) === documentId(d.file)) === at ? docs.filter((x) => documentId(x.file) === documentId(d.file)) : null
@@ -167,7 +167,7 @@ export default function ImportSongs() {
                 <option value="skip">Leave out</option>
               </Select>
             </div>
-            {note && <p className="mt-2 text-sm text-bear-amber">{note}</p>}
+            {note && <p className="mt-2 text-sm text-bear-gold">{note}</p>}
             {d.use === 'song' && (
               <>
                 <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">

@@ -34,7 +34,7 @@ function RsvpForm({ rsvp, token }: { rsvp: PublicRsvp; token: string }) {
     `btn min-h-16 text-lg ${rsvp.response === response ? selected : 'bg-bear-bg4 hover:bg-bear-bg4/70'}`
   return (
     <main className="mx-auto max-w-md p-5 pt-8">
-      <p className="text-sm text-bear-amber">{rsvp.band_name}</p>
+      <p className="text-sm text-bear-gold">{rsvp.band_name}</p>
       <h1 className="mt-1 mb-5 text-2xl font-semibold">Hi {rsvp.member_name}, can you play?</h1>
       <div className="card mb-5 grid gap-1">
         <p className="text-lg font-medium">{longDate(rsvp.proposed_date)}</p>

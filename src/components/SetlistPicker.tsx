@@ -32,7 +32,7 @@ export function SetlistSongs({ id }: { id: string }) {
             <li key={s.id} className="flex gap-3">
               <span className="w-5 shrink-0 text-right text-bear-muted tabular-nums">{number[i]}</span>
               <span className="min-w-0 flex-1">
-                {s.song ? <Link className="hover:text-bear-amber" to={`/setlists/songs/${s.song.id}?from=${id}`}>{s.song_title}</Link> : <span className="text-bear-muted italic">{s.song_title}</span>}
+                {s.song ? <Link className="hover:text-bear-gold" to={`/setlists/songs/${s.song.id}?from=${id}`}>{s.song_title}</Link> : <span className="text-bear-muted italic">{s.song_title}</span>}
                 {s.performance_notes && <span className="block text-bear-muted">{s.performance_notes}</span>}
               </span>
               <span className="shrink-0 text-bear-muted tabular-nums">

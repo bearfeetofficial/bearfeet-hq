@@ -33,7 +33,7 @@ const RESPONSE: Record<RsvpResponse, { label: string; tone: Tone }> = {
 
 const VERDICT: Record<Verdict, string> = {
   waiting: 'text-bear-muted', impossible: 'text-bear-red', too_few: 'text-bear-red',
-  unsure: 'text-bear-amber', reduced: 'text-bear-amber', complete: 'text-bear-green',
+  unsure: 'text-bear-gold', reduced: 'text-bear-gold', complete: 'text-bear-green',
 }
 
 export default function InquiryDetail() {

@@ -6,6 +6,9 @@
   --color-bear-bg3: #1e1e24;
   --color-bear-bg4: #2a2a33;
   --color-bear-amber: #e8c547;
+  /* Yellow for text: on a light background it has to be darker to be readable */
+  --color-bear-gold: #e8c547;
+  --color-bear-on-amber: #16140f;
   --color-bear-text: #f0ede8;
   --color-bear-muted: #a8a59f;
   --color-bear-green: #5cc08d;
@@ -14,7 +17,25 @@
   --color-bear-border: rgba(255, 255, 255, 0.1);
 }
 
+/* Light theme: the app chooses it from the setting under Settings, or from the device (src/lib/theme.ts) */
+:root[data-theme='light'] {
+  --color-bear-bg: #f5f3ee;
+  --color-bear-bg2: #ffffff;
+  --color-bear-bg3: #f1efe9;
+  --color-bear-bg4: #e6e3db;
+  --color-bear-amber: #e2b419;
+  --color-bear-gold: #8a6400;
+  --color-bear-text: #1d1c1a;
+  --color-bear-muted: #625e56;
+  --color-bear-green: #1d7a4c;
+  --color-bear-red: #c23a2e;
+  --color-bear-blue: #2a62c4;
+  --color-bear-border: rgba(0, 0, 0, 0.12);
+  color-scheme: light;
+}
+
 @layer base {
+  :root { color-scheme: dark; }
   body {
     @apply bg-bear-bg text-bear-text antialiased;
     -webkit-tap-highlight-color: transparent;
@@ -31,9 +52,9 @@
   /* 16px text on phones: anything smaller makes iOS zoom in on focus */
   .input { @apply w-full min-w-0 rounded-lg border border-bear-border bg-bear-bg3 px-3 py-2 text-base text-bear-text placeholder:text-bear-muted/70 disabled:opacity-60 sm:text-sm; }
   .btn, .btn-primary, .btn-plain, .btn-danger { @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50; }
-  .btn-primary { @apply bg-bear-amber text-bear-bg hover:bg-bear-amber/85; }
+  .btn-primary { @apply bg-bear-amber text-bear-on-amber hover:bg-bear-amber/85; }
   .btn-plain { @apply bg-bear-bg4 text-bear-text hover:bg-bear-bg4/70; }
   .btn-danger { @apply text-bear-red hover:bg-bear-red/10; }
   .card { @apply rounded-xl border border-bear-border bg-bear-bg2 p-4 sm:p-5; }
-  .link { @apply text-bear-amber underline-offset-4 hover:underline; }
+  .link { @apply text-bear-gold underline-offset-4 hover:underline; }
 }

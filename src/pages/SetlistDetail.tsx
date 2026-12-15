@@ -88,13 +88,13 @@ function View({ setlist, lines: all, onEdit }: { setlist: Setlist; lines: (Line 
             })}
             <label className="ml-auto flex min-h-9 items-center gap-2"><input type="checkbox" className="size-5 accent-bear-amber" checked={colored} onChange={(e) => setColored(e.target.checked)} /> Colors</label>
           </div>
-          {lines.length < all.length && <p className="mb-3 text-sm text-bear-amber">{all.length - lines.length} line{all.length - lines.length === 1 ? '' : 's'} hidden, also when you print.</p>}
+          {lines.length < all.length && <p className="mb-3 text-sm text-bear-gold">{all.length - lines.length} line{all.length - lines.length === 1 ? '' : 's'} hidden, also when you print.</p>}
           <ol className={colored ? 'grid gap-1.5' : 'divide-y divide-bear-border'}>
             {lines.map((l, i) => (
               <li key={l.id} className={`flex items-baseline gap-3 py-2.5 ${colored ? 'rounded-lg border border-bear-border px-3' : ''}`} style={colored ? tint(colors[lineKind(l)!]) : undefined}>
                 <span className="w-5 shrink-0 text-right text-sm text-bear-muted tabular-nums">{number[i]}</span>
                 <span className="min-w-0 flex-1">
-                  {l.song ? <Link className="font-medium hover:text-bear-amber" to={`/setlists/songs/${l.song.id}?from=${setlist.id}`}>{l.song_title}</Link> : <span className="text-bear-muted italic">{l.song_title}</span>}
+                  {l.song ? <Link className="font-medium hover:text-bear-gold" to={`/setlists/songs/${l.song.id}?from=${setlist.id}`}>{l.song_title}</Link> : <span className="text-bear-muted italic">{l.song_title}</span>}
                   {l.performance_notes && <span className="block text-sm text-bear-muted">{l.performance_notes}</span>}
                 </span>
                 <span className="shrink-0 text-sm text-bear-muted tabular-nums">{facts(l)}</span>
@@ -200,8 +200,8 @@ function Editor({ setlist, items, songs, onDone }: { setlist: Setlist; items: Se
             const count = saved.filter((l) => l.song_id === s.id).length
             return (
               <li key={s.id}>
-                <button type="button" className="flex w-full items-center gap-3 py-2.5 text-left text-sm hover:text-bear-amber" onClick={() => add(s.title, s.id)}>
-                  <Plus size={16} className="shrink-0 text-bear-amber" aria-hidden />
+                <button type="button" className="flex w-full items-center gap-3 py-2.5 text-left text-sm hover:text-bear-gold" onClick={() => add(s.title, s.id)}>
+                  <Plus size={16} className="shrink-0 text-bear-gold" aria-hidden />
                   <span className="min-w-0 flex-1 truncate">{s.title}{s.artist && <span className="text-bear-muted"> · {s.artist}</span>}</span>
                   {count > 0 && <span className="shrink-0 text-bear-muted">In the list{count > 1 && ` ${count}×`}</span>}
                 </button>

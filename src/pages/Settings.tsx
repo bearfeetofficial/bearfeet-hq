@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { FileUp, LogOut, Plus } from 'lucide-react'
+import { FileUp, LogOut, Moon, Plus, Sun, SunMoon } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { AppVersion } from '../components/AppVersion'
 import { BusyTimes } from '../components/BusyTimes'
@@ -8,6 +8,7 @@ import { useMe } from '../lib/auth'
 import { useColors, useMembers, useRows, useRun, useSettings } from '../lib/hooks'
 import { db, supabase } from '../lib/supabase'
 import { geocode } from '../lib/travel'
+import { setTheme, themeChoice, type ThemeChoice } from '../lib/theme'
 import { COLOR_LABELS, DEFAULT_COLORS, tint, type ColorKind, type Colors } from '../utils/colors'
 import type { BusyTime } from '../utils/availability'
 import type { BandSettings, Member, MemberBusy, WeddingFile } from '../lib/types'
@@ -40,7 +41,7 @@ export default function Settings() {
                     {!m.is_active && <Badge tone="grey">Inactive</Badge>}
                   </p>
                   <p className="truncate text-sm text-bear-muted">{[m.role, m.email].filter(Boolean).join(' · ')}</p>
-                  {!m.home_address && <p className="text-sm text-bear-amber">No home address, so no automatic kilometers</p>}
+                  {!m.home_address && <p className="text-sm text-bear-gold">No home address, so no automatic kilometers</p>}
                 </div>
                 {(me.is_admin || m.id === me.id) && open !== m.id && <button className="link text-sm" onClick={() => setOpen(m.id)} aria-label={`Edit ${m.name}`}>Edit</button>}
               </div>
@@ -53,6 +54,7 @@ export default function Settings() {
       {settings && <BandForm settings={settings} />}
       {me.is_admin && <WeddingFileForm />}
       {me.is_admin && <ColorForm />}
+      <Section title="Light or dark"><ThemeSwitch /></Section>
       <PasswordForm />
       <AppVersion />
     </>
@@ -258,5 +260,27 @@ function PasswordForm() {
         <button className="btn-plain" disabled={busy}>Set</button>
       </form>
     </Section>
+  )
+}
+
+function ThemeSwitch() {
+  const [choice, setChoice] = useState(themeChoice)
+  const pick = (c: ThemeChoice) => {
+    setTheme(c)
+    setChoice(c)
+  }
+  const options: [ThemeChoice, string, typeof Sun][] = [['auto', 'Automatic', SunMoon], ['light', 'Light', Sun], ['dark', 'Dark', Moon]]
+  return (
+    <>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Light or dark">
+        {options.map(([c, label, Icon]) => (
+          <button key={c} type="button" aria-pressed={choice === c} onClick={() => pick(c)}
+            className={choice === c ? 'btn-primary' : 'btn-plain'}>
+            <Icon size={16} aria-hidden /> {label}
+          </button>
+        ))}
+      </div>
+      <p className="mt-3 text-sm text-bear-muted">Automatic follows your phone or computer. This is only for this device.</p>
+    </>
   )
 }
