@@ -1,12 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
+import { Doubles } from '../components/Doubles'
 import { CheckEmailButton } from '../components/inquiry'
 import { Badge, Empty, Loading, PageHeader, RowLink, type Tone } from '../components/ui'
 import { useMe } from '../lib/auth'
 import { useMembers, useRows, useSettings } from '../lib/hooks'
 import { useMailbox } from '../lib/mailbox'
 import { db } from '../lib/supabase'
-import type { BandGig, Inquiry, MyRequest, Rehearsal, Rsvp, RsvpResponse } from '../lib/types'
+import type { BandGig, Gig, Inquiry, MyRequest, Rehearsal, Rsvp, RsvpResponse } from '../lib/types'
 import { shortDate, time, today } from '../utils/format'
 import { nextStep } from '../utils/nextStep'
 
@@ -81,6 +82,7 @@ export default function Dashboard() {
           </div>
         </section>
       )}
+      {me.is_admin && <Doubles gigs={(gigs.data ?? []) as Gig[]} />}
       <section>
         <h2 className="mb-3 font-semibold">Coming up</h2>
         {upcoming.length === 0 && (

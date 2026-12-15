@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
+import { Doubles } from '../components/Doubles'
 import { Badge, Empty, Field, Loading, PageHeader, RowLink, Section } from '../components/ui'
 import { useMe } from '../lib/auth'
 import { useRows, useRun, useSettings } from '../lib/hooks'
@@ -56,6 +57,7 @@ export default function GigsList() {
           </form>
         </Section>
       )}
+      {me.is_admin && <Doubles gigs={all as Gig[]} />}
       {upcoming.length ? list(upcoming) : <Empty>No upcoming gigs.{me.is_admin && ' Confirm a request or add one yourself.'}</Empty>}
       {past.length > 0 && <><h2 className="mt-8 mb-3 font-semibold">Past and cancelled</h2>{list(past)}</>}
     </>

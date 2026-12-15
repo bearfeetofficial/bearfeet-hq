@@ -31,3 +31,32 @@ export function fillGaps(gig: Gig, f: Extracted): Partial<Gig> {
   if (f.venue_name && /^(venue unknown)?$/i.test(gig.venue_name.trim())) changes.venue_name = f.venue_name
   return changes
 }
+
+type Dated = Pick<Gig, 'id' | 'gig_date' | 'status'>
+
+/** Gigs on the same day, two by two: usually one gig that got in twice. */
+export function doubles<G extends Dated>(gigs: G[]): [G, G][] {
+  const live = gigs.filter((g) => g.status !== 'cancelled').sort((a, b) => a.gig_date.localeCompare(b.gig_date))
+  return live.flatMap((a, i) => live.slice(i + 1).filter((b) => b.gig_date === a.gig_date).map((b): [G, G] => [a, b]))
+}
+
+const PLACEHOLDER = /^(venue unknown|venue to be confirmed)?$/i
+const TAKEN = ['inquiry_id', 'booker_id', 'load_in_time', 'soundcheck_time', 'doors_time', 'set_start_time', 'set_end_time', 'contact_name', 'contact_phone', 'contact_email', 'setlist_id', 'calendar_event_id', 'extra_expenses_note'] as const
+
+/** How much of a gig is filled in, to pick the one to keep. */
+export const filledIn = (g: Gig) => [...TAKEN, 'venue_address', 'logistics_notes', 'gross_fee'].filter((k) => g[k as keyof Gig]).length
+
+/** What the gig that stays takes over from the other: only what it doesn't have yet. Notes are put together. */
+export function mergeFields(keep: Gig, other: Gig): Partial<Gig> {
+  const changes: Partial<Gig> = {}
+  const take = <K extends keyof Gig>(k: K) => { if (!keep[k] && other[k]) changes[k] = other[k] }
+  TAKEN.forEach(take)
+  if (!keep.venue_address?.trim() && other.venue_address) Object.assign(changes, { venue_address: other.venue_address, venue_lat: other.venue_lat, venue_lng: other.venue_lng })
+  if (PLACEHOLDER.test(keep.venue_name.trim()) && !PLACEHOLDER.test(other.venue_name.trim())) changes.venue_name = other.venue_name
+  if (!keep.gross_fee && other.gross_fee) changes.gross_fee = other.gross_fee
+  if (!keep.extra_expenses && other.extra_expenses) changes.extra_expenses = other.extra_expenses
+  const notes = [keep.logistics_notes, other.logistics_notes].map((n) => n?.trim()).filter((n): n is string => Boolean(n))
+  if (notes.length === 2 && !notes[0].includes(notes[1])) changes.logistics_notes = `${notes[0]}\n\n${notes[1]}`
+  else if (!notes[0] && notes[1]) changes.logistics_notes = notes[1]
+  return changes
+}

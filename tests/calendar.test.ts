@@ -3,7 +3,7 @@ import { gigEvent, syncCalendar } from '../src/lib/bandCalendar'
 import { readCalendar, takeOver } from '../src/lib/importCalendar'
 import type { BandSettings, Gig, Rehearsal } from '../src/lib/types'
 import { datesBetween, freeSlots, interval, rulesOn } from '../src/utils/availability'
-import { fillGaps, matchGig, sameGig } from '../src/utils/sameGig'
+import { doubles, fillGaps, filledIn, matchGig, mergeFields, sameGig } from '../src/utils/sameGig'
 
 const fake = vi.hoisted(() => ({ googleFetch: vi.fn(), callFunction: vi.fn(), list: vi.fn(), upsert: vi.fn(), insert: vi.fn(), update: vi.fn(), rpc: vi.fn(), Failure: class extends Error { status = 409 } }))
 vi.mock('../src/lib/googleAuth', () => ({ googleFetch: fake.googleFetch, GoogleError: fake.Failure }))
@@ -121,5 +121,29 @@ describe('band calendar', () => {
     await takeOver(found[0], gig('aa', { gross_fee: 900 }), {} as BandSettings)
     expect(fake.update).toHaveBeenCalledWith('gigs', 'aa', { contact_name: 'An', contact_phone: '+32 470 11 22 33', calendar_event_id: 'e1', booker_id: 'b1' })
     expect(fake.insert).not.toHaveBeenCalled()
+  })
+})
+
+describe('gigs that got in twice', () => {
+  const gig = (id: string, extra: Partial<Gig> = {}): Gig => ({
+    id, inquiry_id: null, booker_id: null, title: id, gig_date: '2027-03-12', load_in_time: null, soundcheck_time: null, doors_time: null,
+    set_start_time: null, set_end_time: null, venue_name: id, venue_address: null, venue_lat: null, venue_lng: null, contact_name: null,
+    contact_phone: null, contact_email: null, gross_fee: 0, km_rate: 0.33, band_cut_pct: 0, extra_expenses: 0, extra_expenses_note: null,
+    setlist_id: null, logistics_notes: null, calendar_event_id: null, status: 'confirmed', ...extra,
+  })
+
+  it('finds gigs on the same day, whatever their names', () => {
+    const pairs = doubles([gig('Het Bedrijf'), gig('CC het Bedrijf'), gig('Other day', { gig_date: '2027-03-13' }), gig('Gone', { status: 'cancelled' })])
+    expect(pairs.map(([a, b]) => [a.id, b.id])).toEqual([['Het Bedrijf', 'CC het Bedrijf']])
+    expect(doubles([gig('a'), gig('b'), gig('c')])).toHaveLength(3)
+  })
+
+  it('fills in only what the gig that stays is missing', () => {
+    const keep = gig('keep', { set_start_time: '20:00', contact_name: 'An', gross_fee: 600, logistics_notes: 'Parking at the back', calendar_event_id: 'g1' })
+    const other = gig('other', { set_start_time: '21:00', contact_phone: '0470', venue_address: 'Kerkstraat 1', venue_lat: 51, venue_lng: 3.7, gross_fee: 500, inquiry_id: 'i1', logistics_notes: 'Bring lights', calendar_event_id: 'g2' })
+    expect(mergeFields(keep, other)).toEqual({ contact_phone: '0470', venue_address: 'Kerkstraat 1', venue_lat: 51, venue_lng: 3.7, inquiry_id: 'i1', logistics_notes: 'Parking at the back\n\nBring lights' })
+    expect(mergeFields(gig('x', { venue_name: 'Venue unknown' }), gig('y', { venue_name: 'De Zaal' })).venue_name).toBe('De Zaal')
+    expect(mergeFields(gig('x', { logistics_notes: 'Same' }), gig('y', { logistics_notes: 'Same' }))).toEqual({})
+    expect(filledIn(other)).toBeGreaterThan(filledIn(gig('bare')))
   })
 })
