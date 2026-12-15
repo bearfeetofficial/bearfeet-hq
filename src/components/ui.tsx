@@ -37,10 +37,11 @@ export function PageHeader({ title, back, children }: { title: string; back?: { 
 
 const InCategory = createContext(false)
 
-/** A card that stays closed until you tap it. Sections inside it lose their own card. */
-export function Category({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+/** A card that stays closed until you tap it. Sections inside it lose their own card.
+ *  It opens by itself when a required field inside it is empty on save, so the browser can point at it. */
+export function Category({ title, hint, open, children }: { title: string; hint?: ReactNode; open?: boolean; children: ReactNode }) {
   return (
-    <details className="group card mb-3 p-0">
+    <details className="group card mb-3 p-0" open={open} onInvalidCapture={(e) => { e.currentTarget.open = true }}>
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl p-4 [&::-webkit-details-marker]:hidden">
         <span className="min-w-0">
           <span className="block font-semibold">{title}</span>

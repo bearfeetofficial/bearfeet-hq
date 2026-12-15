@@ -9,6 +9,8 @@ import { db } from '../lib/supabase'
 import type { BandGig, Gig } from '../lib/types'
 import { shortDate, time, today } from '../utils/format'
 
+const PAST_STEP = 10
+
 export default function GigsList() {
   const me = useMe()
   const gigs = useRows<BandGig>(me.is_admin ? 'gigs' : 'band_gigs', {}, 'gig_date')
@@ -18,6 +20,7 @@ export default function GigsList() {
   const [adding, setAdding] = useState(false)
   const [venue, setVenue] = useState('')
   const [date, setDate] = useState('')
+  const [shown, setShown] = useState(PAST_STEP)
   if (gigs.isPending) return <Loading />
 
   const create = (e: React.FormEvent) => {
@@ -59,7 +62,17 @@ export default function GigsList() {
       )}
       {me.is_admin && <Doubles gigs={all as Gig[]} />}
       {upcoming.length ? list(upcoming) : <Empty>No upcoming gigs.{me.is_admin && ' Confirm a request or add one yourself.'}</Empty>}
-      {past.length > 0 && <><h2 className="mt-8 mb-3 font-semibold">Past and cancelled</h2>{list(past)}</>}
+      {past.length > 0 && (
+        <>
+          <h2 className="mt-8 mb-3 font-semibold">Past and cancelled</h2>
+          {list(past.slice(0, shown))}
+          {past.length > shown && (
+            <button className="btn-plain mt-3" onClick={() => setShown(shown + PAST_STEP * 3)}>
+              Show older gigs ({past.length - shown} more)
+            </button>
+          )}
+        </>
+      )}
     </>
   )
 }

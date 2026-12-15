@@ -3,12 +3,12 @@ import { Route as RouteIcon } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { SetlistPicker } from '../components/SetlistPicker'
-import { Empty, Field, Loading, MapLink, NumberField, PageHeader, Section, Select, TextArea } from '../components/ui'
+import { Category, Empty, Field, Loading, MapLink, NumberField, PageHeader, Section, Select, TextArea } from '../components/ui'
 import { useMembers, useRows, useRun } from '../lib/hooks'
 import { db } from '../lib/supabase'
 import { fillTravel } from '../lib/travel'
-import type { Gig, GigPayout, Member } from '../lib/types'
-import { euro, longDate, mapUrl, MOVE_BACK } from '../utils/format'
+import type { Gig, GigPayout, Member, Setlist } from '../lib/types'
+import { euro, longDate, mapUrl, MOVE_BACK, time, timeRange } from '../utils/format'
 import { emptyPayoutRow, payoutRows, type PayoutRow } from '../utils/payoutRows'
 
 export default function GigDetail() {
@@ -26,6 +26,7 @@ export default function GigDetail() {
 function GigEditor({ gig, payouts, members, reload }: { gig: Gig; payouts: GigPayout[]; members: Member[]; reload: () => void }) {
   const navigate = useNavigate()
   const { run, busy } = useRun()
+  const setlists = useRows<Setlist>('setlists', {}, 'title').data ?? []
   const [g, setG] = useState(gig)
   const [players, setPlayers] = useState<PayoutRow[]>(() => [
     ...payouts,
@@ -55,6 +56,11 @@ function GigEditor({ gig, payouts, members, reload }: { gig: Gig; payouts: GigPa
     })
     if (ok) reload()
   }
+  const playing = money.rows.filter((p) => p.is_playing)
+  const unpaid = playing.filter((p) => !p.is_paid).length
+  const payoutHint = [euro(g.gross_fee), `${playing.length} playing`, g.status === 'completed' && unpaid > 0 && `${unpaid} not paid`].filter(Boolean).join(' · ')
+  const timesHint = [g.load_in_time && `Load-in ${time(g.load_in_time)}`, g.soundcheck_time && `Soundcheck ${time(g.soundcheck_time)}`, g.doors_time && `Doors ${time(g.doors_time)}`,
+    (g.set_start_time || g.set_end_time) && `Set ${timeRange(g.set_start_time, g.set_end_time)}`].filter(Boolean).join(' · ')
   const times: [keyof Gig, string][] = [
     ['load_in_time', 'Load-in'], ['soundcheck_time', 'Soundcheck'], ['doors_time', 'Doors'], ['set_start_time', 'Set starts'], ['set_end_time', 'Set ends'],
   ]
@@ -67,18 +73,30 @@ function GigEditor({ gig, payouts, members, reload }: { gig: Gig; payouts: GigPa
       <PageHeader title={gig.title} back={{ to: '/gigs', label: 'Gigs' }}>
         <button className="btn-primary" disabled={busy}>Save</button>
       </PageHeader>
-      <div className="-mt-3 mb-5 text-bear-muted">
-        <p>{longDate(gig.gig_date)}</p>
+      <div className="card mb-5 space-y-1">
+        <p className="font-medium">{longDate(g.gig_date)}{timeRange(g.set_start_time, g.set_end_time) && ` · ${timeRange(g.set_start_time, g.set_end_time)}`}</p>
+        <p>{g.venue_name}</p>
         <MapLink address={gig.venue_address} />
+        {(g.contact_name || g.contact_phone || g.contact_email) && (
+          <p className="flex flex-wrap gap-x-3 text-sm">
+            {g.contact_name && <span>{g.contact_name}</span>}
+            {g.contact_phone && <a className="link" href={`tel:${g.contact_phone}`}>{g.contact_phone}</a>}
+            {g.contact_email && <a className="link break-all" href={`mailto:${g.contact_email}`}>{g.contact_email}</a>}
+          </p>
+        )}
+        <p className="text-sm text-bear-muted">{playing.length ? `Playing: ${playing.map((p) => nameOf(p.member_id)).join(', ')}` : 'Nobody playing yet'}</p>
         {gig.booker_id && <p><Link className="link text-sm" to={`/bookers/${gig.booker_id}`}>Booker profile and history</Link></p>}
       </div>
 
+      <Category title="Times" hint={timesHint || 'Not filled in yet'}>
       <Section title="Timings">
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">
           {times.map(([key, label]) => <Field key={key} label={label} type="time" value={g[key] as string | null} onChange={set(key)} />)}
         </div>
       </Section>
+      </Category>
 
+      <Category title="Details" hint="Title, date, status, venue, contact, logistics">
       <Section title="Details">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Title" required value={g.title} onChange={(v) => setG({ ...g, title: v })} />
@@ -100,11 +118,15 @@ function GigEditor({ gig, payouts, members, reload }: { gig: Gig; payouts: GigPa
           <TextArea label="Logistics" value={g.logistics_notes} onChange={set('logistics_notes')} placeholder="Parking, PA, food, who brings what…" />
         </div>
       </Section>
+      </Category>
 
+      <Category title="Setlist" hint={setlists.find((l) => l.id === g.setlist_id)?.title ?? 'No setlist yet'}>
       <Section title="Setlist">
         <SetlistPicker value={g.setlist_id} onChange={(setlist_id) => setG({ ...g, setlist_id })} />
       </Section>
+      </Category>
 
+      <Category title="Payout" hint={payoutHint}>
       <Section title="Payout" action={
         <button type="button" className="btn-plain" disabled={busy} onClick={calculateKm}><RouteIcon size={16} aria-hidden /> Calculate km</button>
       }>
@@ -184,6 +206,7 @@ function GigEditor({ gig, payouts, members, reload }: { gig: Gig; payouts: GigPa
           <dt>Left to split</dt><dd className="font-semibold">{euro(money.remainingPot)}</dd>
         </dl>
       </Section>
+      </Category>
 
       <div className="flex flex-wrap justify-between gap-2">
         <button className="btn-primary" disabled={busy}>Save</button>

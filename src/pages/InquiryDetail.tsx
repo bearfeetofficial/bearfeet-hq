@@ -4,7 +4,7 @@ import toast from 'react-hot-toast'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ConversationBadge, GigTypeBadge, GmailLink, InquiryBadge } from '../components/inquiry'
 import { InquiryForm } from '../components/InquiryForm'
-import { Badge, Empty, Field, Loading, MapLink, PageHeader, Section, Select, TextArea, type Tone } from '../components/ui'
+import { Badge, Category, Empty, Field, Loading, MapLink, PageHeader, Section, Select, TextArea, type Tone } from '../components/ui'
 import { useMe } from '../lib/auth'
 import { readConversation, saveReplyDraft } from '../lib/gmailApi'
 import { connectCalendar, isGoogleConfigured, preloadGoogle } from '../lib/googleAuth'
@@ -164,23 +164,27 @@ export default function InquiryDetail() {
         <p role="status" className={`mb-3 font-medium ${VERDICT[lineup.verdict]}`}>{lineup.text}</p>
         <ul className="divide-y divide-bear-border">
           {[...polled].sort((a, b) => nameOf(a).localeCompare(nameOf(b))).map((r) => (
-            <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-              <div>
-                <p className="flex flex-wrap items-center gap-2">
+            <li key={r.id} className="flex items-center justify-between gap-2 py-2">
+              <div className="min-w-0">
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   {nameOf(r)}
                   {isEssential(r) && <Badge tone="grey">Essential</Badge>}
                   {isSub(r) && <Badge tone="blue">Substitute</Badge>}
+                  {r.calendar_status !== 'unknown' && <Badge tone={CALENDAR[r.calendar_status].tone}>{CALENDAR[r.calendar_status].label}</Badge>}
                 </p>
                 {r.comment && <p className="text-sm text-bear-muted">{r.comment}</p>}
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {isOpen && r.response === 'pending' && <button className="link text-sm" onClick={() => copyPoll([r])}>Copy link</button>}
-                <Badge tone={CALENDAR[r.calendar_status].tone}>{CALENDAR[r.calendar_status].label}</Badge>
+              <div className="flex shrink-0 items-center gap-1">
+                {isOpen && r.response === 'pending' && (
+                  <button className="grid size-10 place-items-center rounded-lg text-bear-gold hover:bg-bear-bg3" onClick={() => copyPoll([r])} aria-label={`Copy link for ${nameOf(r)}`} title="Copy their link">
+                    <Copy size={16} aria-hidden />
+                  </button>
+                )}
                 {isOpen && (me.is_admin || r.member_id === me.id) ? (
-                  <div className="w-40">
+                  <div className="w-36">
                     <Select label={`Answer of ${nameOf(r)}`} hideLabel value={r.response} disabled={busy}
                       onChange={(p_response) => run(() => db.rpc('submit_rsvp_by_token', { p_token: r.rsvp_token, p_response, p_comment: r.comment }))}>
-                      {r.response === 'pending' && <option value="pending" disabled>No answer yet</option>}
+                      {r.response === 'pending' && <option value="pending" disabled>No answer</option>}
                       <option value="available">Available</option>
                       <option value="tentative">Maybe</option>
                       <option value="unavailable">Unavailable</option>
@@ -286,8 +290,11 @@ function ReplySection({ inquiry, original, lineup, settings, step }: { step: Nex
       setEdited(null)
     }}>{label}</button>
   )
+  const KINDS: Record<ReplyKind, string> = { info: 'First reply', accept: 'We can play', decline: "We can't", answer: 'Answer them' }
   return (
-    <Section title="Reply to the organizer" action={<div className="flex flex-wrap">{tab('info', 'First reply')}{tab('accept', 'We can play')}{tab('decline', "We can't")}{inquiry.gmail_thread_id && tab('answer', 'Answer them')}</div>}>
+    <Category title="Reply to the organizer" open={!!step && step.step !== 'remind'}
+      hint={inquiry.reply_draft_id ? 'A draft is waiting in Gmail' : `Suggested: ${KINDS[kind]}`}>
+    <Section title="Write it" action={<div className="flex flex-wrap">{tab('info', 'First reply')}{tab('accept', 'We can play')}{tab('decline', "We can't")}{inquiry.gmail_thread_id && tab('answer', 'Answer them')}</div>}>
       {['accept', 'decline'].includes(kind) && ['new', 'polling', 'ready_to_reply'].includes(inquiry.status) && !['complete', 'reduced'].includes(lineup.verdict) && (
         <p className={`mb-3 text-sm ${VERDICT[lineup.verdict]}`}>{lineup.text}</p>
       )}
@@ -326,5 +333,6 @@ function ReplySection({ inquiry, original, lineup, settings, step }: { step: Nex
         </p>
       </div>
     </Section>
+    </Category>
   )
 }
