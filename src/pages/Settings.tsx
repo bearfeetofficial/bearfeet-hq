@@ -2,11 +2,13 @@ import { useState } from 'react'
 import { FileUp, LogOut, Moon, Plus, Sun, SunMoon } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { AppVersion } from '../components/AppVersion'
+import { BandCalendar } from '../components/BandCalendar'
 import { BusyTimes } from '../components/BusyTimes'
 import { Badge, Category, Field, Loading, NumberField, PageHeader, Section, TextArea } from '../components/ui'
 import { useMe } from '../lib/auth'
 import { useColors, useMembers, useRows, useRun, useSettings } from '../lib/hooks'
 import { db, supabase } from '../lib/supabase'
+import { isGoogleConfigured } from '../lib/googleAuth'
 import { geocode } from '../lib/travel'
 import { setTheme, themeChoice, type ThemeChoice } from '../lib/theme'
 import { COLOR_LABELS, DEFAULT_COLORS, tint, type ColorKind, type Colors } from '../utils/colors'
@@ -62,6 +64,11 @@ export default function Settings() {
         <Category title="Emails and replies" hint="Which emails, AI facts, standard replies">
           <ReplyForm settings={settings} />
           <WeddingFileForm />
+        </Category>
+      )}
+      {me.is_admin && isGoogleConfigured && (
+        <Category title="Band calendar in Google" hint="Put gigs and rehearsals in the band's Google Calendar">
+          <BandCalendar />
         </Category>
       )}
       {me.is_admin && (

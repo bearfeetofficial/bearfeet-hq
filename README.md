@@ -80,9 +80,11 @@ The emails on a booker's page come straight from Gmail: they don't go to the AI 
 6. Bandmates share their calendar with you ("See only free/busy") and fill in their calendar ID.
    Times that come back every week, such as work, go under Settings. Both count when you look for a day to rehearse.
    The app says who can't, never why or when: members can't read each other's times.
-   An admin can link the band calendar on the Calendar page. Google then also asks for `calendar.events.owned`. Gigs and
+   An admin can link the band calendar under Settings. Google then also asks for `calendar.events.owned`. Gigs and
    rehearsals from today on follow the app (`src/lib/bandCalendar.ts`), which never touches events it didn't make.
-   "Take over gigs" sends the title, place and description of events to the AI, 20 at a time.
+   Creation days (rehearsals for only some members, which only they see) never go to Google.
+   "Take over from Google" sends the title, place and description of events to the AI, 20 at a time, to find the gigs.
+   Everything else becomes a rehearsal or creation day; events that repeat or say so in their title skip the AI.
 7. To import songs from Google Drive, also enable the **Google Drive API**, **Google Picker API** and **Google Docs API** (for documents with tabs). The app asks for
    `drive.file`, which only opens the files you pick in Google's own window. The texts go to your database, not to the AI.
 

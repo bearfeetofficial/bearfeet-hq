@@ -120,7 +120,8 @@ export async function syncCalendar(account: string): Promise<{ changed: number }
     if (same) await db.update<Gig>('gigs', g.id, { calendar_event_id: same.id })
     else wanted.set(eventId(g.id), gigEvent(g))
   }
-  for (const r of rehearsals) if (r.rehearsal_date >= today()) wanted.set(eventId(r.id), rehearsalEvent(r))
+  // Creation days stay out: the calendar gets shared. Rehearsals that came from Google are there already.
+  for (const r of rehearsals) if (r.rehearsal_date >= today() && !r.only_for && !r.calendar_event_id) wanted.set(eventId(r.id), rehearsalEvent(r))
 
   let changed = 0
   for (const [id, event] of wanted) {

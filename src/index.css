@@ -14,6 +14,7 @@
   --color-bear-green: #5cc08d;
   --color-bear-red: #f07575;
   --color-bear-blue: #7bb0fa;
+  --color-bear-purple: #b89cf5;
   --color-bear-border: rgba(255, 255, 255, 0.1);
 }
 
@@ -30,6 +31,7 @@
   --color-bear-green: #1d7a4c;
   --color-bear-red: #c23a2e;
   --color-bear-blue: #2a62c4;
+  --color-bear-purple: #7146c4;
   --color-bear-border: rgba(0, 0, 0, 0.12);
   color-scheme: light;
 }

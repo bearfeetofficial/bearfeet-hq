@@ -243,9 +243,14 @@ export interface GigPayout {
 export interface Rehearsal {
   id: string
   title: string
+  /** A creation day is for only some members, and only they see it. */
+  kind: 'rehearsal' | 'creation'
+  only_for: string[] | null
   rehearsal_date: string
-  start_time: string
+  /** Null: all day. */
+  start_time: string | null
   end_time: string | null
+  calendar_event_id: string | null
   location_name: string
   location_address: string | null
   setlist_id: string | null
@@ -258,4 +263,13 @@ export interface Attendance {
   member_id: string
   status: 'attending' | 'absent' | 'late'
   note: string | null
+}
+
+export interface EventComment {
+  id: string
+  gig_id: string | null
+  rehearsal_id: string | null
+  member_id: string
+  body: string
+  created_at: string
 }

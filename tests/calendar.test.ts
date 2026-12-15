@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { gigEvent, syncCalendar } from '../src/lib/bandCalendar'
-import { readCalendar, takeOver } from '../src/lib/importCalendar'
+import { readCalendar, takeOver, takeOverRehearsal } from '../src/lib/importCalendar'
 import type { BandSettings, Gig, Rehearsal } from '../src/lib/types'
 import { datesBetween, freeSlots, interval, rulesOn } from '../src/utils/availability'
+import { myGig } from '../src/utils/events'
 import { doubles, fillGaps, filledIn, matchGig, mergeFields, sameGig } from '../src/utils/sameGig'
 
 const fake = vi.hoisted(() => ({ googleFetch: vi.fn(), callFunction: vi.fn(), list: vi.fn(), upsert: vi.fn(), insert: vi.fn(), update: vi.fn(), rpc: vi.fn(), Failure: class extends Error { status = 409 } }))
@@ -122,6 +123,28 @@ describe('band calendar', () => {
     expect(fake.update).toHaveBeenCalledWith('gigs', 'aa', { contact_name: 'An', contact_phone: '+32 470 11 22 33', calendar_event_id: 'e1', booker_id: 'b1' })
     expect(fake.insert).not.toHaveBeenCalled()
   })
+
+  it('makes rehearsals and creation days of the rest, without the AI for what repeats or says so', async () => {
+    events = [
+      event('e1', 'Schuur', '2999-06-12'), event('e2', 'Repetitie', '2999-06-13'), { ...event('e3', 'Oefenen', '2999-06-14'), recurringEventId: 'r' },
+      { id: 'e4', summary: 'Creatiedag', start: { date: '2999-06-16' }, end: { date: '2999-06-17' }, description: 'Nieuw<br>nummer' }, event('e5', 'Iets', '2999-06-18'), event('e6', 'Iets anders', '2999-06-12'),
+    ]
+    gigs = [gig('g1', { gig_date: '2999-06-12', calendar_event_id: 'e1' })]
+    fake.callFunction.mockResolvedValue({ outcome: 'not_a_gig' })
+    const { found, rehearsals: practice } = await readCalendar('2999-06-01', '2999-07-01', [])
+    expect(found).toEqual([])
+    expect(fake.callFunction).toHaveBeenCalledTimes(2) // e5 and e6 only
+    expect(practice.map((r) => [r.event.id, r.kind, r.sure])).toEqual([['e6', 'rehearsal', false], ['e2', 'rehearsal', true], ['e3', 'rehearsal', true], ['e4', 'creation', true], ['e5', 'rehearsal', true]])
+    await takeOverRehearsal(practice[3], ['m1'])
+    expect(fake.insert).toHaveBeenCalledWith('rehearsals', { title: 'Creatiedag', kind: 'creation', only_for: ['m1'], rehearsal_date: '2999-06-16', start_time: null, end_time: null, location_name: '', rehearsal_plan: 'Nieuw\nnummer', calendar_event_id: 'e4' })
+  })
+
+  it('keeps creation days and rehearsals from Google out of the band calendar', async () => {
+    const r = (id: string, extra: Partial<Rehearsal>) => ({ id, title: 'R', kind: 'rehearsal', only_for: null, rehearsal_date: '2999-01-01', start_time: '20:00', end_time: null, location_name: 'Shed', location_address: null, setlist_id: null, rehearsal_plan: null, calendar_event_id: null, ...extra }) as Rehearsal
+    rehearsals = [r('11111111-1', {}), r('22222222-2', { kind: 'creation', only_for: ['m1'] }), r('33333333-3', { calendar_event_id: 'g' })]
+    await syncCalendar('band@x.be')
+    expect(writes()).toEqual([['POST', '', '111111111']])
+  })
 })
 
 describe('gigs that got in twice', () => {
@@ -145,5 +168,15 @@ describe('gigs that got in twice', () => {
     expect(mergeFields(gig('x', { venue_name: 'Venue unknown' }), gig('y', { venue_name: 'De Zaal' })).venue_name).toBe('De Zaal')
     expect(mergeFields(gig('x', { logistics_notes: 'Same' }), gig('y', { logistics_notes: 'Same' }))).toEqual({})
     expect(filledIn(other)).toBeGreaterThan(filledIn(gig('bare')))
+  })
+})
+
+describe('whose calendar a gig is in', () => {
+  const lineup = [{ gig_id: 'g1', member_id: 'a', is_playing: true }, { gig_id: 'g1', member_id: 'b', is_playing: false }]
+  it('shows a gig to those who play, to everyone while nobody is on it, and always to admins', () => {
+    expect(myGig('g1', lineup, { id: 'a', is_admin: false })).toBe(true)
+    expect(myGig('g1', lineup, { id: 'b', is_admin: false })).toBe(false)
+    expect(myGig('g1', lineup, { id: 'b', is_admin: true })).toBe(true)
+    expect(myGig('g2', lineup, { id: 'b', is_admin: false })).toBe(true)
   })
 })

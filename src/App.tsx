@@ -16,7 +16,6 @@ import CalendarPage from './pages/CalendarPage'
 import Dashboard from './pages/Dashboard'
 import GigDetail from './pages/GigDetail'
 import GigView from './pages/GigView'
-import GigsList from './pages/GigsList'
 import ImportCalendar from './pages/ImportCalendar'
 import ImportSongs from './pages/ImportSongs'
 import Matches from './pages/Matches'
@@ -24,7 +23,6 @@ import Inquiries from './pages/Inquiries'
 import InquiryDetail from './pages/InquiryDetail'
 import Login from './pages/Login'
 import RehearsalDetail from './pages/RehearsalDetail'
-import Rehearsals from './pages/Rehearsals'
 import RsvpPublic from './pages/RsvpPublic'
 import SetlistDetail from './pages/SetlistDetail'
 import Setlists from './pages/Setlists'
@@ -108,10 +106,10 @@ function PrivateApp({ authError }: { authError: string | null }) {
                 <Route path="setlists/matches" element={<Matches />} />
               </>
             )}
-            <Route path="gigs" element={<GigsList />} />
+            <Route path="gigs" element={<CalendarPage key="gigs" tab="gigs" />} />
             <Route path="gigs/:id" element={me.data.is_admin ? <GigDetail /> : <GigView />} />
-            <Route path="calendar" element={<CalendarPage />} />
-            <Route path="rehearsals" element={<Rehearsals />} />
+            <Route path="calendar" element={<CalendarPage key="all" tab="all" />} />
+            <Route path="rehearsals" element={<CalendarPage key="rehearsals" tab="rehearsals" />} />
             <Route path="rehearsals/:id" element={<RehearsalDetail />} />
             <Route path="setlists" element={<Setlists />} />
             <Route path="setlists/songs" element={<Songs />} />

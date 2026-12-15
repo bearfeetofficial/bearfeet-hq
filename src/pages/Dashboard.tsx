@@ -7,7 +7,8 @@ import { useMe } from '../lib/auth'
 import { useMembers, useRows, useSettings } from '../lib/hooks'
 import { useMailbox } from '../lib/mailbox'
 import { db } from '../lib/supabase'
-import type { BandGig, Gig, Inquiry, MyRequest, Rehearsal, Rsvp, RsvpResponse } from '../lib/types'
+import { KINDS, myGig, rehearsalKind, type Kind } from '../utils/events'
+import type { BandGig, Gig, GigPayout, Inquiry, MyRequest, Rehearsal, Rsvp, RsvpResponse } from '../lib/types'
 import { shortDate, time, today } from '../utils/format'
 import { nextStep } from '../utils/nextStep'
 
@@ -22,20 +23,21 @@ export default function Dashboard() {
   const me = useMe()
   const { found } = useMailbox()
   const gigs = useRows<BandGig>(me.is_admin ? 'gigs' : 'band_gigs', {}, 'gig_date')
+  const lineups = useRows<GigPayout>('gig_payouts', {}, undefined, 'gig_id,member_id,is_playing')
   const asked = useQuery({ queryKey: ['my_requests'], queryFn: () => db.rpc<MyRequest[]>('my_requests') })
   const rehearsals = useRows<Rehearsal>('rehearsals', {}, 'rehearsal_date')
   const inquiries = useRows<Inquiry>('gig_inquiries', {}, 'proposed_date')
   const rsvps = useRows<Rsvp>('inquiry_rsvps')
   const members = useMembers()
   const settings = useSettings()
-  if (gigs.isPending || rehearsals.isPending || inquiries.isPending || rsvps.isPending || members.isPending || asked.isPending || (me.is_admin && !settings)) return <Loading />
+  if (gigs.isPending || lineups.isPending || rehearsals.isPending || inquiries.isPending || rsvps.isPending || members.isPending || asked.isPending || (me.is_admin && !settings)) return <Loading />
 
   const upcoming = [
-    ...(gigs.data ?? []).filter((g) => g.status === 'confirmed').map((g) => ({
-      id: g.id, to: `/gigs/${g.id}`, date: g.gig_date, start: g.load_in_time ?? g.set_start_time, title: g.title, place: g.venue_name, kind: 'Gig' as const,
+    ...(gigs.data ?? []).filter((g) => g.status === 'confirmed' && myGig(g.id, lineups.data ?? [], me)).map((g) => ({
+      id: g.id, to: `/gigs/${g.id}`, date: g.gig_date, start: g.load_in_time ?? g.set_start_time, title: g.title, place: g.venue_name, kind: 'Gig' as Kind,
     })),
     ...(rehearsals.data ?? []).map((r) => ({
-      id: r.id, to: `/rehearsals/${r.id}`, date: r.rehearsal_date, start: r.start_time, title: r.title, place: r.location_name, kind: 'Rehearsal' as const,
+      id: r.id, to: `/rehearsals/${r.id}`, date: r.rehearsal_date, start: r.start_time, title: r.title, place: r.location_name, kind: rehearsalKind(r),
     })),
   ]
     .filter((e) => e.date >= today())
@@ -91,7 +93,7 @@ export default function Dashboard() {
         <div className="grid gap-2">
           {upcoming.map((e) => (
             <RowLink key={e.id} to={e.to} title={e.title} subtitle={[shortDate(e.date), time(e.start), e.place !== e.title && e.place].filter(Boolean).join(' · ')}>
-              <Badge tone={e.kind === 'Gig' ? 'amber' : 'blue'}>{e.kind}</Badge>
+              <Badge tone={KINDS[e.kind].tone}>{e.kind}</Badge>
             </RowLink>
           ))}
         </div>

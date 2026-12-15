@@ -57,7 +57,7 @@ export function FreeDays({ onPlan }: { onPlan: (date: string, start: string, end
     }
     const planned = [
       ...(gigs.data ?? []).filter((g) => g.status !== 'cancelled').map((g) => gigWindow(g.gig_date, g.set_start_time, g.set_end_time)),
-      ...(rehearsals.data ?? []).map((r) => (r.end_time ? interval(r.rehearsal_date, r.start_time, r.end_time) : { from: new Date(`${r.rehearsal_date}T${time(r.start_time)}`), to: new Date(new Date(`${r.rehearsal_date}T${time(r.start_time)}`).getTime() + 3 * 3600_000) })),
+      ...(rehearsals.data ?? []).map((r) => (!r.start_time ? interval(r.rehearsal_date, '00:00', '00:00') : r.end_time ? interval(r.rehearsal_date, r.start_time, r.end_time) : { from: new Date(`${r.rehearsal_date}T${time(r.start_time)}`), to: new Date(new Date(`${r.rehearsal_date}T${time(r.start_time)}`).getTime() + 3 * 3600_000) })),
     ]
     const dayBefore = (date: string) => format(addDays(new Date(`${date}T00:00`), -1), 'yyyy-MM-dd') // a night shift runs on
     const choices = datesBetween(start, end)

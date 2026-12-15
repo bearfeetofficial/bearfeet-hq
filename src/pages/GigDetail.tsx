@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Route as RouteIcon } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Comments } from '../components/Comments'
 import { SetlistPicker } from '../components/SetlistPicker'
 import { Category, Empty, Field, Loading, MapLink, NumberField, PageHeader, Section, Select, TextArea } from '../components/ui'
 import { useMembers, useRows, useRun } from '../lib/hooks'
@@ -34,7 +35,8 @@ function GigEditor({ gig, payouts, members, reload }: { gig: Gig; payouts: GigPa
   ])
   const money = payoutRows(g, players, members)
   const nameOf = (id: string) => members.find((m) => m.id === id)?.name ?? '?'
-  const otherSubs = members.filter((m) => m.is_active && m.is_substitute && !players.some((p) => p.member_id === m.id))
+  // Anyone not on the list yet: a substitute, or someone who is no longer active
+  const otherSubs = members.filter((m) => !players.some((p) => p.member_id === m.id))
 
   const set = (key: keyof Gig) => (value: string) => setG({ ...g, [key]: value || null })
   const setPlayer = (memberId: string, changes: Partial<PayoutRow>) =>
@@ -66,6 +68,7 @@ function GigEditor({ gig, payouts, members, reload }: { gig: Gig; payouts: GigPa
   ]
 
   return (
+    <>
     <form onSubmit={(e) => {
       e.preventDefault()
       run(save, 'Gig saved')
@@ -84,9 +87,30 @@ function GigEditor({ gig, payouts, members, reload }: { gig: Gig; payouts: GigPa
             {g.contact_email && <a className="link break-all" href={`mailto:${g.contact_email}`}>{g.contact_email}</a>}
           </p>
         )}
-        <p className="text-sm text-bear-muted">{playing.length ? `Playing: ${playing.map((p) => nameOf(p.member_id)).join(', ')}` : 'Nobody playing yet'}</p>
         {gig.booker_id && <p><Link className="link text-sm" to={`/bookers/${gig.booker_id}`}>Booker profile and history</Link></p>}
       </div>
+
+      <Section title="Who's playing?" action={<span className="text-sm text-bear-muted">{playing.length} playing</span>}>
+        <ul className="divide-y divide-bear-border">
+          {money.rows.map((p) => (
+            <li key={p.member_id}>
+              <label className="flex min-h-11 items-center gap-3">
+                <input type="checkbox" className="size-5 accent-bear-amber" checked={p.is_playing} onChange={(e) => setPlayer(p.member_id, { is_playing: e.target.checked })} />
+                <span className={p.is_playing ? '' : 'text-bear-muted'}>{nameOf(p.member_id)}{!p.is_playing && ' (not playing)'}</span>
+              </label>
+            </li>
+          ))}
+        </ul>
+        {otherSubs.length > 0 && (
+          <div className="mt-3 max-w-xs">
+            <Select label="Add someone" value="" onChange={(memberId) => setPlayers([...players, emptyPayoutRow(g.id, memberId)])}>
+              <option value="" disabled>Choose…</option>
+              {otherSubs.map((m) => <option key={m.id} value={m.id}>{[m.name, m.role, m.is_substitute && 'substitute'].filter(Boolean).join(', ')}</option>)}
+            </Select>
+          </div>
+        )}
+        <p className="mt-3 text-xs text-bear-muted">Save to keep changes. Bandmates only see the gig in their calendar when they're playing.</p>
+      </Section>
 
       <Category title="Times" hint={timesHint || 'Not filled in yet'}>
       <Section title="Timings">
@@ -144,15 +168,12 @@ function GigEditor({ gig, payouts, members, reload }: { gig: Gig; payouts: GigPa
         )}
 
         <ul className="my-5 divide-y divide-bear-border border-y border-bear-border">
-          {money.rows.map((p) => {
+          {money.rows.filter((p) => p.is_playing).map((p) => {
             const name = nameOf(p.member_id)
             return (
               <li key={p.member_id} className="py-4">
                 <div className="flex items-center justify-between gap-3">
-                  <label className="flex min-h-10 items-center gap-3">
-                    <input type="checkbox" className="size-5 accent-bear-amber" checked={p.is_playing} onChange={(e) => setPlayer(p.member_id, { is_playing: e.target.checked })} />
-                    <span className={p.is_playing ? 'font-medium' : 'text-bear-muted'}>{name}{!p.is_playing && ' (not playing)'}</span>
-                  </label>
+                  <span className="flex min-h-10 items-center font-medium">{name}</span>
                   {p.is_playing && (
                     <div className="text-right">
                       <p className="font-semibold tabular-nums">{euro(p.total_payout)}</p>
@@ -189,14 +210,6 @@ function GigEditor({ gig, payouts, members, reload }: { gig: Gig; payouts: GigPa
           })}
         </ul>
 
-        {otherSubs.length > 0 && (
-          <div className="mb-5 max-w-xs">
-            <Select label="Add a substitute" value="" onChange={(memberId) => setPlayers([...players, emptyPayoutRow(g.id, memberId)])}>
-              <option value="" disabled>Choose…</option>
-              {otherSubs.map((m) => <option key={m.id} value={m.id}>{[m.name, m.role].filter(Boolean).join(', ')}</option>)}
-            </Select>
-          </div>
-        )}
         {money.warnings.map((w) => <p key={w} role="alert" className="mb-3 text-sm text-bear-gold">{w}</p>)}
         <dl className="ml-auto grid max-w-xs grid-cols-2 gap-y-1 text-sm tabular-nums [&_dd]:text-right [&_dt]:text-bear-muted">
           <dt>Fee</dt><dd>{euro(g.gross_fee)}</dd>
@@ -220,5 +233,7 @@ function GigEditor({ gig, payouts, members, reload }: { gig: Gig; payouts: GigPa
         }}>Delete gig</button>
       </div>
     </form>
+    <div className="mt-8"><Comments gigId={gig.id} /></div>
+    </>
   )
 }

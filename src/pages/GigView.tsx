@@ -1,4 +1,5 @@
 import { useParams } from 'react-router-dom'
+import { Comments } from '../components/Comments'
 import { SetlistSongs } from '../components/SetlistPicker'
 import { Badge, Empty, Loading, MapLink, PageHeader, Section } from '../components/ui'
 import { useMembers, useRows } from '../lib/hooks'
@@ -66,6 +67,7 @@ export default function GigView() {
           </ul>
         ) : <p className="text-bear-muted">Not filled in yet.</p>}
       </Section>
+      <Comments gigId={gig.id} />
     </>
   )
 }

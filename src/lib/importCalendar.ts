@@ -5,21 +5,41 @@ import { eventId, listEvents, type BandEvent } from './bandCalendar'
 import { readMessage } from './extract'
 import { markScanned, scannedThreads } from './inquiries'
 import { db } from './supabase'
-import type { BandSettings, Booker, Gig } from './types'
+import type { BandSettings, Booker, Gig, Rehearsal } from './types'
+import { looksLikeCreation, looksLikeRehearsal, REHEARSAL_TITLES } from '../utils/events'
 
 /** How many events one click gives to the AI. */
 export const EVENTS_AT_ONCE = 20
 
 export interface EventGig { event: BandEvent; agreed: boolean; fields: Extracted }
+/** A band event that is not a gig. `sure`: ticked to start with. */
+export interface EventRehearsal { event: BandEvent; kind: Rehearsal['kind']; sure: boolean }
 
 const eventText = (e: BandEvent) => [`Event: ${e.title}`, `Date: ${e.date}`, e.start ? `Hours: ${e.start} - ${e.end}` : 'All day', e.location && `Location: ${e.location}`, e.description && `Description:\n${e.description.replace(/<[^>]+>/g, ' ')}`].filter(Boolean).join('\n')
 
-/** Reads the next events that the app doesn't know, and keeps the gigs. */
-export async function readCalendar(from: string, until: string, skip: string[]): Promise<{ found: EventGig[]; more: boolean; aiError: string | null }> {
-  const [events, gigs, seen] = await Promise.all([listEvents(from, until), db.list<Gig>('gigs'), scannedThreads('calendar')])
-  const known = new Set([...skip, ...seen, ...gigs.flatMap((g) => [eventId(g.id), g.calendar_event_id ?? ''])])
-  const fresh = events.filter((e) => !e.made && !e.repeats && e.title.trim() && !known.has(e.id))
-  const batch = fresh.slice(0, EVENTS_AT_ONCE)
+/**
+ * Reads the events that the app doesn't know. Gigs go past the AI, {@link EVENTS_AT_ONCE} at a time.
+ * Everything else in the band calendar is a rehearsal or creation day: events that repeat or say so in their title
+ * don't go to the AI at all.
+ */
+export async function readCalendar(from: string, until: string, skip: string[]): Promise<{ found: EventGig[]; rehearsals: EventRehearsal[]; more: boolean; aiError: string | null }> {
+  const [events, gigs, rehearsals, seen, skipped] = await Promise.all([
+    listEvents(from, until), db.list<Gig>('gigs'), db.list<Rehearsal>('rehearsals'), scannedThreads('calendar'), scannedThreads('calendar_skip'),
+  ])
+  const known = new Set([...skip, ...skipped, ...gigs.flatMap((g) => [eventId(g.id), g.calendar_event_id ?? '']), ...rehearsals.flatMap((r) => [eventId(r.id), r.calendar_event_id ?? ''])])
+  const gigDays = new Set(gigs.filter((g) => g.status !== 'cancelled').map((g) => g.gig_date))
+  const looked = new Set(seen)
+  const fresh = events.filter((e) => !e.made && e.title.trim() && !known.has(e.id))
+  const kindOf = (e: BandEvent) => (looksLikeCreation(e.title) ? 'creation' as const : 'rehearsal' as const)
+  const result: EventRehearsal[] = []
+  const toAi: BandEvent[] = []
+  for (const e of fresh) {
+    if (e.repeats || looksLikeRehearsal(e.title)) result.push({ event: e, kind: kindOf(e), sure: true })
+    // Read before: not a gig, or a gig that was left out then. On a gig's day it is most likely that gig.
+    else if (looked.has(e.id)) result.push({ event: e, kind: kindOf(e), sure: false })
+    else toAi.push(e)
+  }
+  const batch = toAi.slice(0, EVENTS_AT_ONCE)
   const queue = [...batch]
   const found = new Map<string, EventGig>()
   const other: string[] = []
@@ -31,6 +51,7 @@ export async function readCalendar(from: string, until: string, skip: string[]):
         const { outcome, fields } = await readMessage({ kind: 'calendar', text, sent_on: e.date })
         if (outcome === 'not_a_gig') {
           other.push(e.id)
+          result.push({ event: e, kind: kindOf(e), sure: !gigDays.has(e.date) })
           continue
         }
         // Only contact details that are really in the event
@@ -44,7 +65,17 @@ export async function readCalendar(from: string, until: string, skip: string[]):
   }
   await Promise.all(Array.from({ length: 4 }, worker))
   await markScanned(other, 'calendar')
-  return { found: batch.flatMap((e) => found.get(e.id) ?? []), more: fresh.length > batch.length || aiError !== null, aiError }
+  result.sort((a, b) => `${a.event.date}${a.event.start ?? ''}`.localeCompare(`${b.event.date}${b.event.start ?? ''}`))
+  return { found: batch.flatMap((e) => found.get(e.id) ?? []), rehearsals: result, more: toAi.length > batch.length || aiError !== null, aiError }
+}
+
+/** Makes a rehearsal or creation day of a Google event. The event stays in Google as it is. */
+export function takeOverRehearsal({ event: e, kind }: EventRehearsal, onlyFor: string[]) {
+  return db.insert<Rehearsal>('rehearsals', {
+    title: e.title.trim() || REHEARSAL_TITLES[kind], kind, only_for: kind === 'creation' ? onlyFor : null,
+    rehearsal_date: e.date, start_time: e.start, end_time: e.start ? e.end : null, location_name: e.location ?? '',
+    rehearsal_plan: e.description?.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ' ').trim().slice(0, 2000) || null, calendar_event_id: e.id,
+  })
 }
 
 const matchOf = (e: EventGig) => ({ date: e.event.date, title: [e.event.title, e.fields.venue_name, e.fields.organization, e.fields.sender_name].filter(Boolean).join(' '), location: e.event.location })
@@ -74,6 +105,7 @@ export async function takeOver(e: EventGig, into: Gig | null, settings: BandSett
       calendar_event_id: e.event.id, ...(booker_id && { booker_id }),
     })
   }
-  await markScanned([e.event.id], 'calendar')
+  // Only the contact kept: an option or a cancelled gig, so no rehearsal either
+  await markScanned([e.event.id], gig ? 'calendar' : 'calendar_skip')
   return gig
 }

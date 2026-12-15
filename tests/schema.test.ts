@@ -460,3 +460,58 @@ it('keeps several recordings per song, as a list', async () => {
   expect(await q(ADMIN, 'update songs set recordings = $1 returning recordings', [JSON.stringify(list)])).toEqual([{ recordings: list }])
   await expect(q(ADMIN, `update songs set recordings = '{}'`)).rejects.toThrow(/check/)
 })
+
+describe('creation days', () => {
+  const ids = async () => Object.fromEntries((await q(ADMIN, 'select id, name from members')).map((m: { id: string; name: string }) => [m.name, m.id]))
+  const make = (user: string, onlyFor: string[]) => q(user, `insert into rehearsals (title, kind, only_for, rehearsal_date, location_name) values ('Creatiedag', 'creation', $1, '2027-02-01', '') returning id`, [onlyFor])
+
+  it('are seen only by the members they are for, with their attendance and comments', async () => {
+    const { Ann, Bob } = await ids()
+    const [{ id }] = await make(ADMIN, [Ann])
+    await q(ADMIN, `insert into rehearsal_attendance (rehearsal_id, member_id) values ($1, $2)`, [id, Ann])
+    await q(ADMIN, `insert into event_comments (rehearsal_id, member_id, body) values ($1, $2, 'Bring the laptop')`, [id, Ann])
+    expect(await q(MEMBER, `select * from rehearsals where id = $1`, [id])).toEqual([])
+    expect(await q(MEMBER, `select * from rehearsal_attendance where rehearsal_id = $1`, [id])).toEqual([])
+    expect(await q(MEMBER, `select * from event_comments where rehearsal_id = $1`, [id])).toEqual([])
+    await expect(q(MEMBER, `insert into event_comments (rehearsal_id, member_id, body) values ($1, $2, 'Hi')`, [id, Bob])).rejects.toThrow(/row-level security/)
+    await expect(q(MEMBER, `insert into rehearsal_attendance (rehearsal_id, member_id) values ($1, $2)`, [id, Bob])).rejects.toThrow(/row-level security/)
+    expect(await q(ADMIN, `select title from rehearsals where id = $1`, [id])).toEqual([{ title: 'Creatiedag' }])
+    expect((await q(MEMBER, 'select * from rehearsals')).length).toBe(1) // the band rehearsal is still there
+  })
+
+  it('also work for a rehearsal: only the people on its list see it, and admins always do', async () => {
+    const { Ann, Bob } = await ids()
+    const [{ id }] = await q(ADMIN, `insert into rehearsals (only_for, rehearsal_date, location_name) values ($1, '2027-03-01', 'Shed') returning id`, [[Bob]])
+    expect(await q(MEMBER, `select id from rehearsals where id = $1`, [id])).toHaveLength(1)
+    expect(await q(ADMIN, `update rehearsals set only_for = $2 where id = $1 returning id`, [id, [Ann]])).toHaveLength(1)
+    expect(await q(MEMBER, `select id from rehearsals where id = $1`, [id])).toEqual([])
+    expect(await q(ADMIN, `update rehearsals set only_for = $2 where id = $1 returning id`, [id, [Bob]])).toHaveLength(1)
+    expect(await q(ADMIN, `select id from rehearsals where id = $1`, [id])).toHaveLength(1)
+  })
+
+  it('stay hidden from an admin they are not for, who also cannot make one without themselves', async () => {
+    const { Bob } = await ids()
+    await expect(make(ADMIN, [Bob])).rejects.toThrow(/row-level security/)
+    await db.query(`insert into rehearsals (kind, only_for, rehearsal_date, location_name) values ('creation', $1, '2027-02-02', '')`, [[Bob]])
+    expect(await q(ADMIN, `select * from rehearsals where kind = 'creation'`)).toEqual([])
+    expect(await q(ADMIN, `update rehearsals set title = 'x' where kind = 'creation' returning id`)).toEqual([])
+    expect(await q(MEMBER, `select kind from rehearsals where kind = 'creation'`)).toEqual([{ kind: 'creation' }])
+    await expect(q(ADMIN, `insert into rehearsals (kind, rehearsal_date, location_name) values ('creation', '2027-02-03', '')`)).rejects.toThrow(/check/)
+  })
+})
+
+describe('comments', () => {
+  it('lets members comment on gigs and rehearsals for themselves, and remove only their own', async () => {
+    const [{ id: gig }] = (await db.query(`insert into gigs (title, venue_name, gig_date) values ('Fest', 'Park', '2027-07-01') returning id`)).rows
+    const say = (user: string, name: string, body: string) => q(user, `insert into event_comments (gig_id, member_id, body) select $3, m.id, $2 from members m where m.name = $1 returning id`, [name, body, gig])
+    const [{ id }] = await say(MEMBER, 'Bob', 'I bring the PA')
+    await expect(say(MEMBER, 'Ann', 'Not me')).rejects.toThrow(/row-level security/)
+    await expect(say(MEMBER, 'Bob', '   ')).rejects.toThrow(/check/)
+    const [{ id: ann }] = await say(ADMIN, 'Ann', 'Thanks!')
+    expect((await q(MEMBER, 'select body from event_comments order by created_at')).map((c: { body: string }) => c.body)).toEqual(['I bring the PA', 'Thanks!'])
+    expect(await q(MEMBER, 'delete from event_comments where id = $1 returning id', [ann])).toEqual([])
+    expect(await q(ADMIN, 'delete from event_comments where id = $1 returning id', [id])).toHaveLength(1)
+    expect(await q(STRANGER, 'select * from event_comments')).toEqual([])
+    await expect(q(null, 'select * from event_comments')).rejects.toThrow(/permission denied/)
+  })
+})
