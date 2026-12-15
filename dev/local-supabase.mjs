@@ -139,6 +139,10 @@ async function handle(req, url, body) {
     if (body.kind === 'contacts') {
       return { contacts: body.text.split('\n').filter((l) => l.trim()).map((l) => ({ organization: l.split(/[,:]/)[0], email: l.match(/\S+@\S+/)?.[0] ?? null, notes: l })) }
     }
+    if (body.kind === 'calendar') {
+      const title = body.text.match(/^Event: (.*)/)[1]
+      return { outcome: /verjaardag/i.test(title) ? 'not_a_gig' : /optie/i.test(title) ? 'not_agreed' : 'agreed', organizer_name: 'An Peeters', phone: '0470 11 22 33', organizer_email: 'made.up@example.test', venue_name: title.split(' - ')[0], fee: 600, occasion: 'public', start_time: '20:00' }
+    }
     return {
       is_gig_request: true, outcome: 'not_agreed', gig_type: 'wedding', organizer_name: 'Sofie Maes', organizer_email: 'sofie@example.test', phone: '0470 00 00 00', organization: 'VZW Voorbeeld',
       date: '2027-06-12', start_time: '20:00', end_time: null, venue_name: 'De Schuur', venue_address: 'Dorpsstraat 1, Gent', fee: 750,

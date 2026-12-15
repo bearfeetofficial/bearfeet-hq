@@ -1,0 +1,125 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { gigEvent, syncCalendar } from '../src/lib/bandCalendar'
+import { readCalendar, takeOver } from '../src/lib/importCalendar'
+import type { BandSettings, Gig, Rehearsal } from '../src/lib/types'
+import { datesBetween, freeSlots, interval, rulesOn } from '../src/utils/availability'
+import { fillGaps, matchGig, sameGig } from '../src/utils/sameGig'
+
+const fake = vi.hoisted(() => ({ googleFetch: vi.fn(), callFunction: vi.fn(), list: vi.fn(), upsert: vi.fn(), insert: vi.fn(), update: vi.fn(), rpc: vi.fn(), Failure: class extends Error { status = 409 } }))
+vi.mock('../src/lib/googleAuth', () => ({ googleFetch: fake.googleFetch, GoogleError: fake.Failure }))
+vi.mock('../src/lib/supabase', () => ({ callFunction: fake.callFunction, db: { list: fake.list, upsert: fake.upsert, insert: fake.insert, update: fake.update, rpc: fake.rpc } }))
+vi.stubGlobal('window', { location: { origin: 'https://x.test', pathname: '/hq/' } })
+
+const gig = (id: string, extra: Partial<Gig> = {}) =>
+  ({ id, title: 'De Zaal', venue_name: 'De Zaal', venue_address: null, gig_date: '2999-06-12', status: 'confirmed', load_in_time: null, soundcheck_time: null, doors_time: null, set_start_time: '20:00:00', set_end_time: null, contact_name: null, gross_fee: 0, calendar_event_id: null, booker_id: null, ...extra }) as Gig
+const event = (id: string, summary: string, date: string, made?: string) =>
+  ({ id, summary, start: { dateTime: `${date}T20:00:00+02:00` }, end: { dateTime: `${date}T23:00:00+02:00` }, ...(made && { extendedProperties: { private: { bearfeet: made } } }) })
+
+describe('free days', () => {
+  const work = [{ days: [1, 2, 3, 4, 5], from: '09:00', to: '17:00' }]
+  const hours = (date: string, busy = rulesOn(date, work), minutes = 120) => freeSlots(interval(date, '10:00', '22:30'), busy, minutes).map((s) => [s.from.getHours(), s.to.getHours()])
+  it('keeps the part of the day nobody is busy', () => {
+    expect(hours('2026-12-16')).toEqual([[17, 22]]) // a Wednesday
+    expect(hours('2026-12-19')).toEqual([[10, 22]]) // a Saturday
+    expect(hours('2026-12-16', [...rulesOn('2026-12-16', work), interval('2026-12-16', '19:00', '21:00')])).toEqual([[17, 19]])
+    expect(hours('2026-12-16', [interval('2026-12-16', '00:00', '00:00')])).toEqual([])
+    expect(hours('2026-12-19', [interval('2026-12-19', '12:00', '20:00'), interval('2026-12-19', '13:00', '14:00')])).toEqual([[10, 12], [20, 22]])
+  })
+  it('lets a night run on into the next day', () => {
+    const [night] = rulesOn('2026-12-18', [{ days: [5], from: '22:00', to: '12:00' }])
+    expect(hours('2026-12-19', [night])).toEqual([[12, 22]])
+    expect(datesBetween('2026-12-30', '2027-01-02')).toHaveLength(4)
+  })
+})
+
+describe('same gig', () => {
+  it('needs the same day and a name in common', () => {
+    expect(sameGig(gig('a'), { date: '2999-06-12', title: 'Optreden Zaal De Schuur' })).toBe(false)
+    expect(sameGig(gig('a', { venue_name: 'De Schuur' }), { date: '2999-06-12', title: 'SCHUUR!' })).toBe(true)
+    expect(sameGig(gig('a', { venue_name: 'De Schuur' }), { date: '2999-06-13', title: 'Schuur' })).toBe(false)
+  })
+  it('takes the only gig of that day when the names differ, but does not guess between two', () => {
+    expect(matchGig([gig('a')], { date: '2999-06-12', title: 'Trouw Lien' })?.id).toBe('a')
+    expect(matchGig([gig('a'), gig('b')], { date: '2999-06-12', title: 'Trouw Lien' })).toBeUndefined()
+    expect(matchGig([gig('a', { status: 'cancelled' })], { date: '2999-06-12', title: 'Zaal' })).toBeUndefined()
+  })
+  it('only fills in what is empty', () => {
+    expect(fillGaps(gig('a', { contact_name: 'An' }), { sender_name: 'Bo', sender_phone: '0470', offered_fee: 500, start_time: '21:00' })).toEqual({ contact_phone: '0470', gross_fee: 500 })
+  })
+})
+
+describe('band calendar', () => {
+  let events: unknown[]
+  let gigs: Gig[]
+  let rehearsals: Rehearsal[]
+  const writes = () => fake.googleFetch.mock.calls.filter(([, o]) => o?.method).map(([url, o]) => [o.method, decodeURIComponent(url.split('/events')[1]), o.body?.id])
+  beforeEach(() => {
+    vi.resetAllMocks()
+    events = []
+    gigs = []
+    rehearsals = []
+    fake.list.mockImplementation(async (t: string) => ({ gigs, rehearsals, scanned_emails: [], bookers: [{ id: 'b1', organization: null }] })[t])
+    fake.googleFetch.mockImplementation(async (url: string, o?: { method?: string }) => (url.endsWith('/profile') ? { emailAddress: 'Band@x.be' } : o?.method ? {} : { items: events }))
+  })
+
+  it('adds, changes and removes only what it made itself', async () => {
+    gigs = [gig('aa-1'), gig('bb', { status: 'cancelled' }), gig('cc', { gig_date: '2020-01-01' })]
+    rehearsals = [{ id: 'dd', title: 'Rehearsal', rehearsal_date: '2999-01-01', start_time: '22:00:00', end_time: '00:30:00', location_name: 'Shed', location_address: null, rehearsal_plan: null, setlist_id: null }]
+    events = [event('bb', 'Gig: old', '2999-06-12', 'v1-x'), event('own', 'Dentist', '2999-06-12')]
+    expect(await syncCalendar('band@x.be')).toEqual({ changed: 3 })
+    expect(writes()).toEqual([['POST', '', 'aa1'], ['POST', '', 'dd'], ['DELETE', '/bb', undefined]])
+    const [first, second] = fake.googleFetch.mock.calls.filter(([, o]) => o?.method === 'POST').map(([, o]) => o.body)
+    expect(first).toMatchObject({ summary: 'Gig: De Zaal', start: { dateTime: '2999-06-12T20:00:00' }, end: { dateTime: '2999-06-12T22:00:00' } })
+    expect(second.end.dateTime).toBe('2999-01-02T00:30:00')
+
+    // Nothing changed: nothing to do. A new time: one change.
+    events = [event('aa1', 'Gig', '2999-06-12', first.extendedProperties.private.bearfeet), event('dd', 'R', '2999-01-01', second.extendedProperties.private.bearfeet)]
+    fake.googleFetch.mockClear()
+    expect(await syncCalendar('band@x.be')).toEqual({ changed: 0 })
+    gigs = [gig('aa-1', { set_start_time: '21:00:00' })]
+    await syncCalendar('band@x.be')
+    expect(writes()).toEqual([['PUT', '/aa1', 'aa1'], ])
+  })
+
+  it('links an event that is there already instead of adding a second one', async () => {
+    gigs = [gig('aa', { venue_name: 'De Schuur' })]
+    events = [event('own', 'Schuur 20u', '2999-06-12')]
+    await syncCalendar('band@x.be')
+    expect(fake.update).toHaveBeenCalledWith('gigs', 'aa', { calendar_event_id: 'own' })
+    expect(writes()).toEqual([])
+  })
+
+  it('restores an event that was deleted in Google, and leaves another account alone', async () => {
+    gigs = [gig('aa')]
+    fake.googleFetch.mockImplementation(async (url: string, o?: { method?: string }) => {
+      if (o?.method === 'POST') throw new fake.Failure('exists')
+      return url.endsWith('/profile') ? { emailAddress: 'band@x.be' } : { items: [] }
+    })
+    await syncCalendar('band@x.be')
+    expect(writes().map(([m]) => m)).toEqual(['POST', 'PUT'])
+    fake.googleFetch.mockClear()
+    expect(await syncCalendar('other@x.be')).toBeNull()
+    expect(writes()).toEqual([])
+  })
+
+  it('leaves the fee and contact out of the calendar', () => {
+    const text = JSON.stringify(gigEvent(gig('aa', { gross_fee: 777, contact_name: 'Secret', contact_phone: '0470', load_in_time: '17:00:00' })))
+    expect(text).not.toMatch(/777|Secret|0470/)
+    expect(text).toContain('T17:00:00')
+    expect(text).toContain('T22:00:00')
+  })
+
+  it('reads gigs with their contact, without made-up details, and adds them to a gig you have', async () => {
+    events = [{ ...event('e1', 'Schuur', '2999-06-12'), description: 'An 0470 11 22 33' }, event('e2', 'Verjaardag', '2999-06-13'), event('aa', 'Gig', '2999-06-14', 'v1-x'), { ...event('e3', 'Repetitie', '2999-06-15'), recurringEventId: 'r' }]
+    fake.callFunction.mockImplementation(async (_: string, m: { text: string }) => ({ outcome: m.text.includes('Schuur') ? 'agreed' : 'not_a_gig', organizer_name: 'An', organizer_email: 'fake@x.be', phone: '+32 470 11 22 33', fee: 500, date: '2020-01-01' }))
+    const { found } = await readCalendar('2999-06-01', '2999-07-01', [])
+    expect(fake.callFunction).toHaveBeenCalledTimes(2)
+    expect(found).toHaveLength(1)
+    expect(found[0].fields).toMatchObject({ sender_name: 'An', sender_phone: '+32 470 11 22 33', proposed_date: '2999-06-12' })
+    expect(found[0].fields.sender_email).toBeUndefined()
+    expect(fake.upsert).toHaveBeenCalledWith('scanned_emails', [{ gmail_thread_id: 'e2', scan: 'calendar' }], 'gmail_thread_id,scan')
+    await takeOver(found[0], gig('aa', { gross_fee: 900 }), {} as BandSettings)
+    expect(fake.update).toHaveBeenCalledWith('gigs', 'aa', { contact_name: 'An', contact_phone: '+32 470 11 22 33', calendar_event_id: 'e1', booker_id: 'b1' })
+    expect(fake.insert).not.toHaveBeenCalled()
+  })
+})

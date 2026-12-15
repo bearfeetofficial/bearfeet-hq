@@ -1,4 +1,5 @@
 // Mirrors supabase/migrations
+import type { BusyTime } from '../utils/availability'
 
 export interface BandSettings {
   id: number
@@ -10,6 +11,7 @@ export interface BandSettings {
   reply_notes: string | null
   wedding_reply: string | null
   event_reply: string | null
+  calendar_account: string | null
 }
 
 export interface Member {
@@ -28,6 +30,12 @@ export interface Member {
   home_lat: number | null
   home_lng: number | null
   iban: string | null
+}
+
+/** Weekly busy times. Members only get their own, and the app never shows those of someone else. */
+export interface MemberBusy {
+  member_id: string
+  times: BusyTime[]
 }
 
 export type InquiryStatus = 'new' | 'polling' | 'ready_to_reply' | 'accepted' | 'declined' | 'archived'
@@ -202,11 +210,13 @@ export interface Gig {
   extra_expenses_note: string | null
   setlist_id: string | null
   logistics_notes: string | null
+  /** An event made in Google itself. Null: the app makes one. */
+  calendar_event_id: string | null
   status: 'confirmed' | 'completed' | 'cancelled'
 }
 
 /** The view members read: the contact and logistics are null unless the gig is active. */
-export type BandGig = Omit<Gig, 'inquiry_id' | 'booker_id' | 'venue_lat' | 'venue_lng'>
+export type BandGig = Omit<Gig, 'inquiry_id' | 'booker_id' | 'venue_lat' | 'venue_lng' | 'calendar_event_id'>
 
 /** An open request you were asked for. */
 export interface MyRequest {

@@ -160,6 +160,21 @@ describe('bookers', () => {
     expect([await kind('lot@test.dev'), await kind('new@test.dev')]).toEqual(['company', 'wedding'])
   })
 
+  it('keeps weekly busy times private, and remembers calendar events', async () => {
+    const put = (user: string, name: string) =>
+      q(user, `insert into member_busy select id, '[{"days":[1],"from":"09:00","to":"17:00"}]' from members where name = $1 on conflict (member_id) do update set times = excluded.times returning member_id`, [name])
+    expect(await put(MEMBER, 'Bob')).toHaveLength(1)
+    expect(await put(ADMIN, 'Ann')).toHaveLength(1)
+    await expect(put(MEMBER, 'Ann')).rejects.toThrow(/row-level security/)
+    await expect(put(ADMIN, 'Bob')).rejects.toThrow(/row-level security/)
+    expect(await q(MEMBER, 'select * from member_busy')).toHaveLength(1)
+    expect(await q(ADMIN, 'select * from member_busy')).toHaveLength(2) // to search for a day
+    expect(await q(STRANGER, 'select * from member_busy')).toEqual([])
+    await expect(q(null, 'select * from member_busy')).rejects.toThrow(/permission denied/)
+    await q(ADMIN, `insert into scanned_emails (gmail_thread_id, scan) values ('e1', 'calendar')`)
+    await expect(q(ADMIN, `insert into scanned_emails (gmail_thread_id, scan) values ('e1', 'other')`)).rejects.toThrow(/check/)
+  })
+
   it('leaves the logistics empty when nothing is known', async () => {
     await q(ADMIN, 'select confirm_inquiry((select id from gig_inquiries))')
     expect(await q(ADMIN, 'select logistics_notes from gigs')).toEqual([{ logistics_notes: null }])

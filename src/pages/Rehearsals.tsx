@@ -1,6 +1,8 @@
 import { useState } from 'react'
-import { Plus } from 'lucide-react'
+import { CalendarSearch, Plus } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
+import { CalendarTabs } from '../components/CalendarTabs'
+import { FreeDays } from '../components/FreeDays'
 import { Empty, Field, Loading, PageHeader, RowLink, Section } from '../components/ui'
 import { useMe } from '../lib/auth'
 import { useRows, useRun } from '../lib/hooks'
@@ -14,15 +16,16 @@ export default function Rehearsals() {
   const navigate = useNavigate()
   const { run, busy } = useRun()
   const [adding, setAdding] = useState(false)
+  const [finding, setFinding] = useState(false)
   const [draft, setDraft] = useState<Partial<Rehearsal>>({})
   if (rehearsals.isPending) return <Loading />
   const all = rehearsals.data ?? []
   const last = all.at(-1)
 
   // Bands rehearse in the same place at the same time: start from last time
-  const open = () => {
-    setDraft({ start_time: last?.start_time ?? '20:00', end_time: last?.end_time ?? null, location_name: last?.location_name ?? '', location_address: last?.location_address ?? null })
-    setAdding(!adding)
+  const open = (found: Partial<Rehearsal> = {}) => {
+    setDraft({ start_time: last?.start_time ?? '20:00', end_time: last?.end_time ?? null, location_name: last?.location_name ?? '', location_address: last?.location_address ?? null, ...found })
+    setAdding(found.rehearsal_date ? true : !adding)
   }
   const create = (e: React.FormEvent) => {
     e.preventDefault()
@@ -38,8 +41,10 @@ export default function Rehearsals() {
   return (
     <>
       <PageHeader title="Rehearsals">
-        {me.is_admin && <button className="btn-plain" onClick={open}><Plus size={18} aria-hidden /> Plan rehearsal</button>}
+        {me.is_admin && <button className="btn-plain" aria-expanded={finding} onClick={() => setFinding(!finding)}><CalendarSearch size={18} aria-hidden /> Find a day</button>}
+        {me.is_admin && <button className="btn-plain" onClick={() => open()}><Plus size={18} aria-hidden /> Plan rehearsal</button>}
       </PageHeader>
+      <CalendarTabs />
       {adding && (
         <Section title="New rehearsal">
           <form onSubmit={create} className="grid gap-4 sm:grid-cols-2">
@@ -51,6 +56,10 @@ export default function Rehearsals() {
           </form>
         </Section>
       )}
+      {finding && <FreeDays onPlan={(rehearsal_date, start_time, end_time) => {
+        open({ rehearsal_date, start_time, end_time })
+        window.scrollTo({ top: 0, behavior: 'smooth' })
+      }} />}
       {upcoming.length ? list(upcoming) : <Empty>No rehearsals planned.</Empty>}
       {past.length > 0 && <><h2 className="mt-8 mb-3 font-semibold">Past</h2>{list(past)}</>}
     </>

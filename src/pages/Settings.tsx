@@ -2,13 +2,15 @@ import { useState } from 'react'
 import { FileUp, LogOut, Plus } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { AppVersion } from '../components/AppVersion'
+import { BusyTimes } from '../components/BusyTimes'
 import { Badge, Field, Loading, NumberField, PageHeader, Section, TextArea } from '../components/ui'
 import { useMe } from '../lib/auth'
 import { useColors, useMembers, useRows, useRun, useSettings } from '../lib/hooks'
 import { db, supabase } from '../lib/supabase'
 import { geocode } from '../lib/travel'
 import { COLOR_LABELS, DEFAULT_COLORS, tint, type ColorKind, type Colors } from '../utils/colors'
-import type { BandSettings, Member, WeddingFile } from '../lib/types'
+import type { BusyTime } from '../utils/availability'
+import type { BandSettings, Member, MemberBusy, WeddingFile } from '../lib/types'
 
 export default function Settings() {
   const me = useMe()
@@ -47,6 +49,7 @@ export default function Settings() {
           ))}
         </ul>
       </Section>
+      <BusyForm />
       {settings && <BandForm settings={settings} />}
       {me.is_admin && <WeddingFileForm />}
       {me.is_admin && <ColorForm />}
@@ -94,7 +97,7 @@ function MemberForm({ member, onDone }: { member?: Member; onDone: () => void })
       <Field label="Email (used to log in)" type="email" required disabled={!me.is_admin} value={m.email ?? ''} onChange={(v) => setM({ ...m, email: v })} />
       <Field label="Plays" placeholder="Vocals / acoustic guitar" value={m.role ?? ''} onChange={set('role')} />
       <Field label="Home address" hint="Used to calculate travel" value={m.home_address ?? ''} onChange={set('home_address')} />
-      <Field label="Google Calendar ID" placeholder="name@gmail.com" hint="Usually the Gmail address. Must be shared with the booking manager." value={m.google_calendar_id ?? ''} onChange={set('google_calendar_id')} />
+      <Field label="Google Calendar ID" placeholder="name@gmail.com" hint="Usually the Gmail address. Must be shared with the band's Gmail account: choose to share only free/busy, and it can't see what you are doing." value={m.google_calendar_id ?? ''} onChange={set('google_calendar_id')} />
       <Field label="IBAN" value={m.iban ?? ''} onChange={set('iban')} />
       {me.is_admin && member?.id !== me.id && (
         <div className="flex gap-6 text-sm sm:col-span-2">
@@ -116,6 +119,27 @@ function MemberForm({ member, onDone }: { member?: Member; onDone: () => void })
         <button type="button" className="btn-plain" onClick={onDone}>Cancel</button>
       </div>
     </form>
+  )
+}
+
+function BusyForm() {
+  const me = useMe()
+  const rows = useRows<MemberBusy>('member_busy', { member_id: me.id })
+  const { run, busy } = useRun()
+  const [changed, setChanged] = useState<BusyTime[] | null>(null)
+  if (rows.isPending) return null
+  const times = changed ?? rows.data?.[0]?.times ?? []
+  return (
+    <Section title="When you can't rehearse">
+      <form onSubmit={async (e) => {
+        e.preventDefault()
+        if (await run(() => db.upsert<MemberBusy>('member_busy', [{ member_id: me.id, times: times.filter((t) => t.days.length) }], 'member_id'), 'Saved')) setChanged(null)
+      }}>
+        <p className="mb-4 text-sm text-bear-muted">Times that come back every week, such as work. The app uses them to find a day to rehearse. It tells the admin only whether you can, never why not.</p>
+        <BusyTimes value={times} onChange={setChanged} />
+        {changed && <button className="btn-primary mt-3" disabled={busy}>Save</button>}
+      </form>
+    </Section>
   )
 }
 

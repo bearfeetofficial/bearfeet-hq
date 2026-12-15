@@ -1,5 +1,5 @@
-// Reads text with Google Gemini and returns what is in it as fields. Three kinds:
-// a gig request (default), an email conversation about a past gig, or a list of contacts.
+// Reads text with Google Gemini and returns what is in it as fields. Four kinds:
+// a gig request (default), an email conversation about a past gig, an event from the band's calendar, or a list of contacts.
 // The app shows the result to check; nothing is saved here.
 // Secret needed: GEMINI_API_KEY. Deploy with: supabase functions deploy extract
 import { gemini } from '../_shared/gemini.ts'
@@ -45,6 +45,19 @@ ${FIELDS}
 
 ${OUTSIDER}`
 
+const CALENDAR = `You read one event from the calendar of a band, to build a list of their concerts and who booked them. A person checks it afterwards. Events are short notes the band wrote for itself, mostly in Dutch, French or English.
+
+outcome:
+- "agreed" when the event is a concert or other performance of the band, also when only a place, a town or the names of a couple are given.
+- "not_agreed" when it is marked as an option, not certain, or cancelled.
+- "not_a_gig" for everything else: rehearsals, meetings, birthdays, holidays, studio days, deadlines, concerts the band only attends.
+
+The organizer is the person who booked the band, never a member of the band. Names and phone numbers in the description are often theirs. Never take the name of the event itself as the organizer. start_time and end_time are when the band plays: use the event's own hours only when nothing says otherwise.
+
+${FIELDS}
+
+${OUTSIDER}`
+
 const CONTACTS = `You turn a messy list of contacts, kept by a band to ask for gigs, into separate fields. The list can be notes, copied emails or a table without headers, mostly in Dutch, French or English.
 
 Return one entry per person or organization, in the order of the list, and skip none. Copy names, email addresses, phone numbers and websites exactly; never complete or invent any. Use null for what isn't there.
@@ -80,6 +93,7 @@ const contact = object(Object.fromEntries(['name', 'email', 'phone', 'organizati
 const KINDS = {
   request: { system: REQUEST, schema: object({ is_gig_request: { type: 'boolean' }, gig_type: { type: 'string', enum: ['wedding', 'event', 'unknown'] }, ...details }) },
   past_gig: { system: PAST_GIG, schema: object({ outcome: { type: 'string', enum: ['agreed', 'not_agreed', 'not_a_gig'] }, ...details }) },
+  calendar: { system: CALENDAR, schema: object({ outcome: { type: 'string', enum: ['agreed', 'not_agreed', 'not_a_gig'] }, ...details }) },
   contacts: { system: CONTACTS, schema: object({ contacts: { type: 'array', items: contact } }) },
 }
 

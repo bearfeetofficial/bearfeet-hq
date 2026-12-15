@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Session } from '@supabase/supabase-js'
+import { CalendarProvider } from './components/CalendarProvider'
 import { MailboxProvider } from './components/MailboxProvider'
 import { Layout } from './components/Layout'
 import { Centered, Loading } from './components/ui'
@@ -11,10 +12,12 @@ import type { Member } from './lib/types'
 import AddBookers from './pages/AddBookers'
 import BookerDetail from './pages/BookerDetail'
 import Bookers from './pages/Bookers'
+import CalendarPage from './pages/CalendarPage'
 import Dashboard from './pages/Dashboard'
 import GigDetail from './pages/GigDetail'
 import GigView from './pages/GigView'
 import GigsList from './pages/GigsList'
+import ImportCalendar from './pages/ImportCalendar'
 import ImportSongs from './pages/ImportSongs'
 import Matches from './pages/Matches'
 import Inquiries from './pages/Inquiries'
@@ -88,6 +91,7 @@ function PrivateApp({ authError }: { authError: string | null }) {
   return (
     <MemberContext value={me.data}>
       <MailboxProvider>
+        <CalendarProvider>
         <Routes>
           <Route element={<Layout />}>
             <Route index element={<Dashboard />} />
@@ -99,12 +103,14 @@ function PrivateApp({ authError }: { authError: string | null }) {
                 <Route path="bookers" element={<Bookers />} />
                 <Route path="bookers/add" element={<AddBookers />} />
                 <Route path="bookers/:id" element={<BookerDetail />} />
+                <Route path="calendar/import" element={<ImportCalendar />} />
                 <Route path="setlists/import" element={<ImportSongs />} />
                 <Route path="setlists/matches" element={<Matches />} />
               </>
             )}
             <Route path="gigs" element={<GigsList />} />
             <Route path="gigs/:id" element={me.data.is_admin ? <GigDetail /> : <GigView />} />
+            <Route path="calendar" element={<CalendarPage />} />
             <Route path="rehearsals" element={<Rehearsals />} />
             <Route path="rehearsals/:id" element={<RehearsalDetail />} />
             <Route path="setlists" element={<Setlists />} />
@@ -115,6 +121,7 @@ function PrivateApp({ authError }: { authError: string | null }) {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>
+        </CalendarProvider>
       </MailboxProvider>
     </MemberContext>
   )

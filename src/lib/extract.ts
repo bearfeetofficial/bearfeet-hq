@@ -6,7 +6,7 @@ const ask = (body: Record<string, unknown>) =>
   callFunction<Record<string, unknown>>('extract', body, 'The AI email reader is not set up yet (see the README)')
 
 /** Lets the AI read a message, or a whole past conversation, and return the gig details in it. */
-export async function readMessage(message: { text: string; sent_on: string; from?: string; subject?: string; kind?: 'past_gig' }) {
+export async function readMessage(message: { text: string; sent_on: string; from?: string; subject?: string; kind?: 'past_gig' | 'calendar' }) {
   return cleanExtraction(await ask(message))
 }
 

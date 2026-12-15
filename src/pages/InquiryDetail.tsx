@@ -7,7 +7,7 @@ import { InquiryForm } from '../components/InquiryForm'
 import { Badge, Empty, Field, Loading, MapLink, PageHeader, Section, Select, TextArea, type Tone } from '../components/ui'
 import { useMe } from '../lib/auth'
 import { readConversation, saveReplyDraft } from '../lib/gmailApi'
-import { isGoogleConfigured, preloadGoogle } from '../lib/googleAuth'
+import { connectCalendar, isGoogleConfigured, preloadGoogle } from '../lib/googleAuth'
 import { useMembers, useRows, useRun, useSettings } from '../lib/hooks'
 import { updateCalendars } from '../lib/inquiries'
 import { callFunction, db } from '../lib/supabase'
@@ -93,6 +93,8 @@ export default function InquiryDetail() {
   const confirmGig = () => {
     if (!['complete', 'reduced'].includes(lineup.verdict) && !window.confirm(`${lineup.text}\n\nConfirm the gig anyway?`)) return
     return run(async () => {
+      // Right after the click, or the popup is blocked. Without Google the gig is still confirmed.
+      if (canGoogle && settings.calendar_account) await connectCalendar().catch(() => toast('Confirmed without Google Calendar. Update it later from the Calendar page.', { icon: '📅' }))
       const gigId = await db.rpc<string>('confirm_inquiry', { p_inquiry_id: inquiry.id })
       // The gig exists now; missing kilometers can still be filled in on its page
       const { problems } = await fillTravel(gigId).catch((e: Error) => ({ problems: [e.message] }))

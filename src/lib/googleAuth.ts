@@ -8,6 +8,9 @@ const SCOPES = [
   'https://www.googleapis.com/auth/calendar.freebusy',
 ]
 
+// Only asked for once an admin links the band calendar. It reaches calendars the account owns, not shared ones.
+const CALENDAR = 'https://www.googleapis.com/auth/calendar.events.owned'
+
 interface TokenResponse {
   access_token?: string
   expires_in?: number | string
@@ -36,7 +39,8 @@ declare global {
 
 export const isGoogleConfigured = Boolean(CLIENT_ID)
 
-let token: { value: string; expiresAt: number } | null = null
+let token: { value: string; expiresAt: number; calendar: boolean } | null = null
+let calendar = false
 let script: Promise<void> | null = null
 
 export function loadScript(src: string, failed: string): Promise<void> {
@@ -85,12 +89,26 @@ export async function askGoogle(scopes: string[], refused: string, only = false)
 }
 
 async function getToken(): Promise<string> {
-  if (!token || token.expiresAt <= Date.now()) token = await askGoogle(SCOPES, 'Please tick all the Gmail and Calendar permissions in the Google popup.')
+  if (!token || token.expiresAt <= Date.now()) {
+    const withCalendar = calendar
+    token = { ...(await askGoogle(withCalendar ? [...SCOPES, CALENDAR] : SCOPES, 'Please tick all the Gmail and Calendar permissions in the Google popup.')), calendar: withCalendar }
+  }
   return token.value
 }
 
 /** Asks for access when there is none. Call it right after a click, or the popup is blocked. */
 export const connectGoogle = () => getToken()
+/** From the next connection on, also ask to write in the calendar (or not). */
+export const wantCalendar = (on: boolean) => {
+  calendar = on
+}
+/** Connects with access to the band calendar. Call it right after a click. */
+export async function connectCalendar() {
+  calendar = true
+  if (!token?.calendar) token = null
+  await getToken()
+}
+export const hasCalendar = () => isConnected() && Boolean(token?.calendar)
 export const isConnected = () => Boolean(token && token.expiresAt > Date.now())
 
 export class GoogleError extends Error {
@@ -112,5 +130,5 @@ export async function googleFetch<T>(url: string, init: { method?: string; body?
     const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null
     throw new GoogleError(res.status, `Google: ${body?.error?.message ?? res.statusText}`)
   }
-  return res.json() as Promise<T>
+  return (res.status === 204 ? null : await res.json()) as T
 }

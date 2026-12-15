@@ -34,7 +34,7 @@ export async function syncReplies(inquiries: Inquiry[]): Promise<Inquiry[]> {
   return news
 }
 
-type Scan = 'inbox' | 'past'
+type Scan = 'inbox' | 'past' | 'calendar'
 type ScannedEmail = { gmail_thread_id: string; scan: Scan }
 
 /** Remembers emails that are dealt with, so the next scan skips them. */
