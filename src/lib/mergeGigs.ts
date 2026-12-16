@@ -1,5 +1,6 @@
 import { mergeFields } from '../utils/sameGig'
 import { payoutRows } from '../utils/payoutRows'
+import { markScanned } from './inquiries'
 import { db } from './supabase'
 import type { Gig, GigPayout, Member } from './types'
 
@@ -19,6 +20,8 @@ export async function mergeGigs(keep: Gig, other: Gig): Promise<Gig> {
   const there = new Set(mine.map((p) => p.member_id))
   const moved = theirs.filter((p) => !there.has(p.member_id))
   if (moved.length) await db.many<GigPayout>('gig_payouts', moved.map((p) => p.id), { gig_id: keep.id })
+  await db.rpc('move_comments', { p_from: other.id, p_to: keep.id })
+  if (other.calendar_event_id && changes.calendar_event_id !== other.calendar_event_id) await markScanned([other.calendar_event_id], 'calendar_skip') // not shown as new again
   await db.remove('gigs', other.id)
   const all = [...mine, ...moved.map((p) => ({ ...p, gig_id: keep.id }))]
   if (all.length) await db.upsert<GigPayout>('gig_payouts', payoutRows(merged, all, members).rows, 'gig_id,member_id')

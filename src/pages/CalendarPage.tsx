@@ -4,6 +4,7 @@ import { addDays, addMonths, eachDayOfInterval, endOfMonth, endOfWeek, format, i
 import { CalendarSearch, ChevronLeft, ChevronRight, Download, Plus } from 'lucide-react'
 import { Link, NavLink } from 'react-router-dom'
 import { Doubles } from '../components/Doubles'
+import { RehearsalDoubles } from '../components/RehearsalDoubles'
 import { FreeDays } from '../components/FreeDays'
 import { NewGig } from '../components/NewGig'
 import { NewRehearsal } from '../components/NewRehearsal'
@@ -12,6 +13,7 @@ import { useMe } from '../lib/auth'
 import { busyTimes, eventId, listEvents } from '../lib/bandCalendar'
 import { useCalendar } from '../lib/calendar'
 import { mailbox } from '../lib/gmailApi'
+import type { ScannedEmail } from '../lib/inquiries'
 import { connectCalendar, connectGoogle, hasCalendar, isConnected, isGoogleConfigured, preloadGoogle } from '../lib/googleAuth'
 import { useRows, useRun } from '../lib/hooks'
 import type { BandGig, Gig, GigPayout, Inquiry, MemberBusy, Rehearsal } from '../lib/types'
@@ -56,6 +58,7 @@ export default function CalendarPage({ tab }: { tab: Tab }) {
   const gigs = useRows<BandGig>(me.is_admin ? 'gigs' : 'band_gigs', {}, 'gig_date')
   const lineups = useRows<GigPayout>('gig_payouts', {}, undefined, 'gig_id,member_id,is_playing')
   const rehearsals = useRows<Rehearsal>('rehearsals', {}, 'rehearsal_date')
+  const skipped = useRows<ScannedEmail>('scanned_emails', { scan: 'calendar_skip' }) // empty unless you are an admin
   const inquiries = useRows<Inquiry>('gig_inquiries', {}, 'proposed_date') // empty unless you are an admin
 
   const first = startOfWeek(parseISO(month), { weekStartsOn: 1 })
@@ -88,6 +91,7 @@ export default function CalendarPage({ tab }: { tab: Tab }) {
   const known = new Set([
     ...(gigs.data ?? []).flatMap((g) => [eventId(g.id), (g as Partial<Gig>).calendar_event_id ?? '']),
     ...(rehearsals.data ?? []).flatMap((r) => [eventId(r.id), r.calendar_event_id ?? '']),
+    ...(skipped.data ?? []).map((s) => s.gmail_thread_id), // never show again
   ])
   const now = today()
   const items: Item[] = [
@@ -182,6 +186,7 @@ export default function CalendarPage({ tab }: { tab: Tab }) {
         </>
       )}
       {me.is_admin && tab !== 'rehearsals' && <Doubles gigs={(gigs.data ?? []) as Gig[]} />}
+      {me.is_admin && tab !== 'gigs' && <RehearsalDoubles rehearsals={rehearsals.data ?? []} />}
 
       {me.is_admin && outside > 0 && (
         <p className="mb-4 rounded-xl border border-bear-border p-3 text-sm">

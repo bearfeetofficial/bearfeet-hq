@@ -3,7 +3,7 @@ import { gigEvent, syncCalendar } from '../src/lib/bandCalendar'
 import { readCalendar, takeOver, takeOverRehearsal } from '../src/lib/importCalendar'
 import type { BandSettings, Gig, Rehearsal } from '../src/lib/types'
 import { datesBetween, freeSlots, interval, rulesOn } from '../src/utils/availability'
-import { myGig } from '../src/utils/events'
+import { mergeRehearsalFields, myGig, rehearsalDoubles } from '../src/utils/events'
 import { doubles, fillGaps, filledIn, matchGig, mergeFields, sameGig } from '../src/utils/sameGig'
 
 const fake = vi.hoisted(() => ({ googleFetch: vi.fn(), callFunction: vi.fn(), list: vi.fn(), upsert: vi.fn(), insert: vi.fn(), update: vi.fn(), rpc: vi.fn(), Failure: class extends Error { status = 409 } }))
@@ -178,5 +178,28 @@ describe('whose calendar a gig is in', () => {
     expect(myGig('g1', lineup, { id: 'b', is_admin: false })).toBe(false)
     expect(myGig('g1', lineup, { id: 'b', is_admin: true })).toBe(true)
     expect(myGig('g2', lineup, { id: 'b', is_admin: false })).toBe(true)
+  })
+})
+
+describe('double rehearsals and creation days', () => {
+  const r = (x: Partial<Rehearsal>): Rehearsal => ({ id: 'r', title: 'Creation day', kind: 'creation', only_for: ['a'], rehearsal_date: '2027-01-10', start_time: null, end_time: null, calendar_event_id: null, location_name: '', location_address: null, setlist_id: null, rehearsal_plan: null, ...x })
+
+  it('finds two of the same kind on one day', () => {
+    const list = [r({ id: '1' }), r({ id: '2', title: 'Creatie dag' }), r({ id: '3', kind: 'rehearsal', only_for: null }), r({ id: '4', rehearsal_date: '2027-01-11' })]
+    expect(rehearsalDoubles(list).map(([a, b]) => a.id + b.id)).toEqual(['12'])
+  })
+
+  it('keeps what one has, puts both lists and goals together', () => {
+    const keep = r({ id: '1', only_for: ['a'], rehearsal_plan: 'Write', calendar_event_id: 'g1' })
+    const other = r({ id: '2', only_for: ['b', 'a'], start_time: '10:00', end_time: '17:00', location_name: 'Studio', rehearsal_plan: 'Record', calendar_event_id: 'g2' })
+    expect(mergeRehearsalFields(keep, other)).toEqual({ start_time: '10:00', end_time: '17:00', location_name: 'Studio', only_for: ['a', 'b'], rehearsal_plan: 'Write\n\nRecord' })
+    expect(mergeRehearsalFields(other, keep)).toEqual({ rehearsal_plan: 'Record\n\nWrite' })
+    expect(mergeRehearsalFields(r({ only_for: ['a'] }), r({ rehearsal_plan: 'Record' }))).toEqual({ rehearsal_plan: 'Record' })
+  })
+
+  it('leaves a rehearsal for the whole band when one of the two was', () => {
+    const band = r({ kind: 'rehearsal', only_for: null })
+    expect(mergeRehearsalFields(r({ kind: 'rehearsal', only_for: ['a'] }), band)).toEqual({ only_for: null })
+    expect(mergeRehearsalFields(band, r({ kind: 'rehearsal', only_for: ['a'] }))).toEqual({})
   })
 })

@@ -514,4 +514,16 @@ describe('comments', () => {
     expect(await q(STRANGER, 'select * from event_comments')).toEqual([])
     await expect(q(null, 'select * from event_comments')).rejects.toThrow(/permission denied/)
   })
+
+  it('move along when an admin merges two events, but not between events they cannot see', async () => {
+    const make = (onlyFor: string[] | null) => db.query(`insert into rehearsals (title, kind, only_for, rehearsal_date, location_name) values ('C', $2, $1, '2027-04-01', '') returning id`, [onlyFor, onlyFor ? 'creation' : 'rehearsal']).then((r) => (r.rows[0] as { id: string }).id)
+    const { Ann, Bob } = Object.fromEntries((await q(ADMIN, 'select id, name from members')).map((m: { id: string; name: string }) => [m.name, m.id]))
+    const [a, b, hidden] = [await make([Ann]), await make([Ann, Bob]), await make([Bob])]
+    await db.query(`insert into event_comments (rehearsal_id, member_id, body) values ($1, $2, 'Mine'), ($3, $2, 'Hidden')`, [b, Bob, hidden])
+    await expect(q(MEMBER, 'select move_comments($1, $2)', [b, a])).rejects.toThrow(/Only admins/)
+    await expect(q(ADMIN, 'select move_comments($1, $2)', [hidden, a])).rejects.toThrow(/can't be merged/)
+    await q(ADMIN, 'select move_comments($1, $2)', [b, a])
+    expect(await q(ADMIN, 'select body from event_comments where rehearsal_id = $1', [a])).toEqual([{ body: 'Mine' }])
+    expect((await db.query('select body from event_comments where rehearsal_id = $1', [hidden])).rows).toEqual([{ body: 'Hidden' }])
+  })
 })
