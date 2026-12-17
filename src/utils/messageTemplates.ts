@@ -29,8 +29,58 @@ export function pollMailto(inquiry: Inquiry, rsvps: Rsvp[], members: Member[]): 
   return `mailto:${to.join(',')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(pollMessage(inquiry, rsvps, members))}`
 }
 
+const LOCALE = { nl: 'nl-BE', en: 'en-GB', fr: 'fr-BE' } as const
+
+/** The dates we offer an open request, as people write them: "Wednesday 3 March or Friday 5 March". */
+export function offeredText(inquiry: Pick<Inquiry, 'offered_dates'>, language: Language): string {
+  const days = (inquiry.offered_dates ?? []).map((d) => new Intl.DateTimeFormat(LOCALE[language], { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(`${d}T12:00`)))
+  const or = { nl: 'of', en: 'or', fr: 'ou' }[language]
+  return days.length < 2 ? days.join('') : `${days.slice(0, -1).join(', ')} ${or} ${days.at(-1)}`
+}
+
+/** For a venue that asked which dates suit us. */
+function openReply(kind: 'info' | 'accept' | 'decline', inquiry: Inquiry, bandName: string, language: Language): string {
+  const name = inquiry.sender_name.includes('@') ? '' : ` ${inquiry.sender_name.split(' ')[0]}`
+  const dates = offeredText(inquiry, language)
+  const fee = inquiry.offered_fee != null ? euro(inquiry.offered_fee) : null
+  const text = {
+    nl: {
+      hello: `Dag${name},`,
+      offer: [
+        `Bedankt voor je bericht! ${bandName} komt graag bij jullie spelen.`,
+        dates ? `Deze data passen voor ons: ${dates}. Laat gerust weten welke datum jullie het best uitkomt.` : 'We bekijken welke data voor ons passen en laten je zo snel mogelijk iets weten.',
+        ...(fee ? [] : ['Kan je ons ook laten weten welk budget jullie voorzien?']),
+      ],
+      decline: [`Bedankt om aan ${bandName} te denken! Jammer genoeg past geen van die data voor ons.`, 'We spelen graag een andere keer, dus laat gerust iets weten als er nieuwe data vrijkomen.'],
+      bye: 'Vriendelijke groeten,',
+    },
+    en: {
+      hello: `Hi${name},`,
+      offer: [
+        `Thank you for your message! ${bandName} would love to come and play.`,
+        dates ? `These dates work for us: ${dates}. Just let us know which one suits you best.` : 'We are checking which dates work for us and will get back to you as soon as we can.',
+        ...(fee ? [] : ['Could you also let us know what budget you have in mind?']),
+      ],
+      decline: [`Thank you for thinking of ${bandName}! Unfortunately none of those dates work for us.`, 'We would love to play another time, so feel free to get in touch when new dates open up.'],
+      bye: 'Best regards,',
+    },
+    fr: {
+      hello: `Bonjour${name},`,
+      offer: [
+        `Merci pour votre message ! ${bandName} viendra jouer chez vous avec plaisir.`,
+        dates ? `Ces dates nous conviennent : ${dates}. N'hésitez pas à nous dire laquelle vous arrange le mieux.` : 'Nous regardons quelles dates nous conviennent et revenons vers vous dès que possible.',
+        ...(fee ? [] : ['Pourriez-vous aussi nous indiquer le budget que vous prévoyez ?']),
+      ],
+      decline: [`Merci d'avoir pensé à ${bandName} ! Malheureusement, aucune de ces dates ne nous convient.`, "Nous jouerons avec plaisir une autre fois : n'hésitez pas à nous recontacter quand de nouvelles dates se libèrent."],
+      bye: 'Bien à vous,',
+    },
+  }[language]
+  return [text.hello, ...(kind === 'decline' ? text.decline : text.offer), `${text.bye}\n${bandName}`].join('\n\n')
+}
+
 /** The standard reply, for when the AI isn't set up or isn't wanted. */
 export function replyText(kind: 'info' | 'accept' | 'decline', inquiry: Inquiry, bandName: string, language: Language): string {
+  if (inquiry.open_dates?.length) return openReply(kind, inquiry, bandName, language)
   const name = inquiry.sender_name.includes('@') ? '' : ` ${inquiry.sender_name.split(' ')[0]}`
   const when = new Intl.DateTimeFormat({ nl: 'nl-BE', en: 'en-GB', fr: 'fr-BE' }[language], { dateStyle: 'full' }).format(new Date(`${inquiry.proposed_date}T12:00`))
   const time = timeRange(inquiry.start_time, inquiry.end_time)
@@ -99,7 +149,7 @@ export function replyText(kind: 'info' | 'accept' | 'decline', inquiry: Inquiry,
 /** The band's own standard email, with the name and date filled in. */
 export function standardText(template: string, inquiry: Inquiry, language: Language): string {
   const name = inquiry.sender_name.includes('@') ? '' : inquiry.sender_name.split(' ')[0]
-  const date = new Intl.DateTimeFormat({ nl: 'nl-BE', en: 'en-GB', fr: 'fr-BE' }[language], { dateStyle: 'full' }).format(new Date(`${inquiry.proposed_date}T12:00`))
+  const date = inquiry.open_dates?.length ? offeredText(inquiry, language) : new Intl.DateTimeFormat(LOCALE[language], { dateStyle: 'full' }).format(new Date(`${inquiry.proposed_date}T12:00`))
   return template.replace(/ ?\{name\}/gi, (m) => name && (m.startsWith(' ') ? ` ${name}` : name)).replace(/\{date\}/gi, () => date)
 }
 

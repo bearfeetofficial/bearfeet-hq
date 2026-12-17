@@ -14,6 +14,7 @@ import { useMailbox } from '../lib/mailbox'
 import { db } from '../lib/supabase'
 import type { Inquiry } from '../lib/types'
 import { euro, shortDate, time, timeRange } from '../utils/format'
+import { requestWhen } from '../utils/openDates'
 
 export default function Inquiries() {
   const me = useMe()
@@ -36,6 +37,7 @@ export default function Inquiries() {
         ...(email && { gmail_thread_id: email.gmail_thread_id, gmail_message_id: email.gmail_message_id, gmail_account: email.gmail_account }),
       })
       if (!email) return navigate(`/inquiries/${inquiry.id}`)
+      if (inquiry.open_dates) return move(email) // no date yet to check calendars for
       move(email)
       // The request is saved at this point; a calendar hiccup shouldn't look like a failed import
       await updateCalendars(inquiry, members).catch((e: Error) => toast.error(`Added, but the calendar check failed. ${e.message}`))
@@ -60,7 +62,7 @@ export default function Inquiries() {
     <div className="grid gap-2">
       {items.map((i) => (
         <RowLink key={i.id} to={`/inquiries/${i.id}`} title={i.venue_name ?? i.subject ?? i.sender_name}
-          subtitle={[shortDate(i.proposed_date), timeRange(i.start_time, i.end_time), i.offered_fee != null && euro(i.offered_fee)].filter(Boolean).join(' · ')}>
+          subtitle={[requestWhen(i), timeRange(i.start_time, i.end_time), i.offered_fee != null && euro(i.offered_fee)].filter(Boolean).join(' · ')}>
           <div className="flex flex-wrap justify-end gap-2"><GigTypeBadge type={i.gig_type} />{me.is_admin && <ConversationBadge inquiry={i} />}<InquiryBadge status={i.status} /></div>
         </RowLink>
       ))}

@@ -10,7 +10,9 @@ import { conversation } from '../src/utils/conversation'
 import { nextStep, suggestedReply } from '../src/utils/nextStep'
 import { googlePreview, numbers, parseSongs, webLink, withSongs } from '../src/utils/setlist'
 import { maybeGigRequest } from '../src/utils/gigWords'
-import { cleanExtraction } from '../src/utils/extraction'
+import { cleanExtraction, openDates } from '../src/utils/extraction'
+import { checkDates, checkText } from '../src/utils/openDates'
+import { interval } from '../src/utils/availability'
 import type { Booker, Gig, Inquiry, Member, Rsvp, RsvpResponse, SetlistItem, Song } from '../src/lib/types'
 
 const p = (id: string, km = 0, extra: Partial<PlayerPayoutInput> = {}): PlayerPayoutInput => ({
@@ -245,5 +247,36 @@ describe('songs', () => {
     expect(googlePreview('https://drive.google.com.evil.test/file/d/abc')).toBeNull()
     expect(webLink('javascript:alert(1)')).toBeNull()
     expect(webLink('https://x.test/a.mp3')).toBe('https://x.test/a.mp3')
+  })
+})
+
+describe('open requests', () => {
+  it('turn listed dates, or weekdays in a period, into possible dates from the email on', () => {
+    expect(openDates({ possible_dates: ['2027-03-05', '2027-03-03', 'nonsense', '2027-01-01', '2027-03-03'] }, '2027-02-01')).toEqual(['2027-03-03', '2027-03-05'])
+    expect(openDates({ weekdays: ['wednesday', 'Friday'], period_from: '2027-03-01', period_until: '2027-03-14' }, '2027-02-01')).toEqual(['2027-03-03', '2027-03-05', '2027-03-10', '2027-03-12'])
+    // No period: three months from the email
+    const three = openDates({ weekdays: ['saturday'] }, '2027-02-01')!
+    expect([three[0], three.at(-1), three.length]).toEqual(['2027-02-06', '2027-05-01', 13])
+    expect(openDates({ possible_dates: ['2027-03-05'] }, '2027-02-01')).toBeUndefined()
+    expect(cleanExtraction({ is_gig_request: true, date: null, weekdays: ['friday'], period_from: '2027-03-01', period_until: '2027-03-31' }, '2027-02-01').fields)
+      .toEqual({ open_dates: ['2027-03-05', '2027-03-12', '2027-03-19', '2027-03-26'], proposed_date: '2027-03-26' })
+  })
+
+  it('say who can not on each date, never why', () => {
+    const window = (d: string) => interval(d, '20:00', '23:00')
+    const people = [
+      { name: 'Ann', weekly: [{ days: [3], from: '19:00', to: '22:00' }] },
+      { name: 'Bob', weekly: [], calendar: [interval('2027-03-05', '18:00', '21:00')] },
+      { name: 'Cas', weekly: [] },
+    ]
+    const checks = checkDates(['2027-03-03', '2027-03-05', '2027-03-06', '2027-03-07'], window, people, [{ gig_date: '2027-03-07', title: 'Fest', status: 'confirmed' }])
+    expect(checks.map((c) => checkText(c).text)).toEqual(["Ann can't", "Bob can't", 'Nobody busy as far as we know. Not known for Cas', 'Gig already: Fest'])
+  })
+
+  it('get a reply that offers the dates', () => {
+    const i = { sender_name: 'Pub De Kroon', open_dates: ['2027-03-03', '2027-03-05'], offered_dates: ['2027-03-03', '2027-03-05'], offered_fee: 300, proposed_date: '2027-03-05', start_time: null, end_time: null, venue_name: null } as unknown as Inquiry
+    expect(replyText('info', i, 'Bearfeet', 'en')).toContain('These dates work for us: Wednesday 3 March or Friday 5 March.')
+    expect(standardText('Hi {name}, about {date}', i, 'nl')).toBe('Hi Pub, about woensdag 3 maart of vrijdag 5 maart')
+    expect(suggestedReply(i, null, 'waiting')).toBe('info')
   })
 })

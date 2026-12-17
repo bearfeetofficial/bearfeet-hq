@@ -527,3 +527,15 @@ describe('comments', () => {
     expect((await db.query('select body from event_comments where rehearsal_id = $1', [hidden])).rows).toEqual([{ body: 'Hidden' }])
   })
 })
+
+describe('open requests', () => {
+  it('keep their possible dates, are not asked to members, and become a gig only once a date is chosen', async () => {
+    const [{ id }] = await q(ADMIN, `update gig_inquiries set open_dates = '{2027-03-03,2027-03-05}', offered_dates = '{2027-03-05}', proposed_date = '2027-03-05' returning id`)
+    expect((await q(MEMBER, 'select my_requests() r'))[0].r).toEqual([])
+    await expect(q(ADMIN, 'select confirm_inquiry($1)', [id])).rejects.toThrow(/open_requests_have_no_gig/)
+    await expect(q(ADMIN, `update gig_inquiries set open_dates = '{}'`)).rejects.toThrow(/check/)
+    await q(ADMIN, `update gig_inquiries set open_dates = null, offered_dates = null where id = $1`, [id])
+    expect((await q(MEMBER, 'select my_requests() r'))[0].r).toHaveLength(1)
+    expect(await q(ADMIN, 'select confirm_inquiry($1) g', [id])).toHaveLength(1)
+  })
+})

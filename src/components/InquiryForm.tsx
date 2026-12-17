@@ -1,22 +1,24 @@
 import { useState } from 'react'
-import { Sparkles } from 'lucide-react'
+import { Plus, Sparkles, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useMe } from '../lib/auth'
 import { readMessage } from '../lib/extract'
 import type { Inquiry } from '../lib/types'
-import { GIG_TYPES, today } from '../utils/format'
+import { datesBetween } from '../utils/availability'
+import { MAX_OPEN_DATES } from '../utils/extraction'
+import { GIG_TYPES, shortDate, today } from '../utils/format'
 import { Field, NumberField, Select, TextArea } from './ui'
 
 export type InquiryDraft = Pick<
   Inquiry,
   | 'sender_name' | 'sender_email' | 'sender_phone' | 'organization' | 'subject' | 'start_time' | 'end_time' | 'venue_name'
-  | 'venue_address' | 'offered_fee' | 'gig_type' | 'event_type' | 'occasion' | 'audience_size' | 'gig_size' | 'bring_pa' | 'notes' | 'raw_snippet'
+  | 'venue_address' | 'offered_fee' | 'gig_type' | 'event_type' | 'occasion' | 'audience_size' | 'gig_size' | 'bring_pa' | 'notes' | 'raw_snippet' | 'open_dates'
 > & { proposed_date: string | null }
 
 const EMPTY: InquiryDraft = {
   sender_name: '', sender_email: '', sender_phone: null, organization: null, subject: null, proposed_date: null,
   start_time: null, end_time: null, venue_name: null, venue_address: null, offered_fee: null, gig_type: null, event_type: null, occasion: null,
-  audience_size: null, gig_size: null, bring_pa: null, notes: null, raw_snippet: null,
+  audience_size: null, gig_size: null, bring_pa: null, notes: null, raw_snippet: null, open_dates: null,
 }
 
 export function InquiryForm({ initial = EMPTY, submitLabel, busy, onSubmit, onCancel, cancelLabel = 'Cancel', showEmail = true }: {
@@ -53,6 +55,12 @@ export function InquiryForm({ initial = EMPTY, submitLabel, busy, onSubmit, onCa
   return (
     <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => {
       e.preventDefault()
+      if (d.open_dates) {
+        const dates = [...new Set(d.open_dates)].sort()
+        if (!dates.length) return toast.error('Add the dates they could have you.')
+        // One date is a normal request
+        return onSubmit({ ...d, open_dates: dates.length > 1 ? dates : null, proposed_date: dates.at(-1)! })
+      }
       onSubmit({ ...d, proposed_date: d.proposed_date! })
     }}>
       {showEmail && (
@@ -70,7 +78,17 @@ export function InquiryForm({ initial = EMPTY, submitLabel, busy, onSubmit, onCa
       <Field label="Phone" type="tel" value={d.sender_phone} onChange={set('sender_phone')} />
       <Field label="Organization" value={d.organization} onChange={set('organization')} />
       <Field label="Subject" className="sm:col-span-2" value={d.subject} onChange={set('subject')} />
-      <Field label="Date" type="date" required value={d.proposed_date} onChange={set('proposed_date')} />
+      <div className="sm:col-span-2">
+        <div className="mb-2 flex flex-wrap gap-1" role="group" aria-label="Date">
+          <button type="button" className={`btn ${d.open_dates ? 'text-bear-muted' : 'bg-bear-bg4'}`} aria-pressed={!d.open_dates}
+            onClick={() => setD({ ...d, open_dates: null, proposed_date: d.open_dates?.[0] ?? d.proposed_date })}>One date</button>
+          <button type="button" className={`btn ${d.open_dates ? 'bg-bear-bg4' : 'text-bear-muted'}`} aria-pressed={Boolean(d.open_dates)}
+            onClick={() => setD({ ...d, open_dates: d.open_dates ?? (d.proposed_date ? [d.proposed_date] : []) })}>Several possible dates</button>
+        </div>
+        {d.open_dates
+          ? <OpenDates dates={d.open_dates} onChange={(open_dates) => setD({ ...d, open_dates })} />
+          : <Field label="Date" type="date" required value={d.proposed_date} onChange={set('proposed_date')} />}
+      </div>
       <NumberField label="Offered fee (€)" value={d.offered_fee} empty={null} onNumber={(v) => setD({ ...d, offered_fee: v })} />
       <Field label="Starts" type="time" value={d.start_time} onChange={set('start_time')} />
       <Field label="Ends" type="time" value={d.end_time} onChange={set('end_time')} />
@@ -101,5 +119,53 @@ export function InquiryForm({ initial = EMPTY, submitLabel, busy, onSubmit, onCa
         <button type="button" className="btn-plain" onClick={onCancel}>{cancelLabel}</button>
       </div>
     </form>
+  )
+}
+
+const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+
+/** The dates a venue could have us: one by one, or every Wednesday in a period. */
+function OpenDates({ dates, onChange }: { dates: string[]; onChange: (dates: string[]) => void }) {
+  const [one, setOne] = useState('')
+  const [day, setDay] = useState('3')
+  const [from, setFrom] = useState(today())
+  const [until, setUntil] = useState('')
+  const add = (more: string[]) => {
+    const all = [...new Set([...dates, ...more])].sort()
+    if (all.length > MAX_OPEN_DATES) toast(`Kept the first ${MAX_OPEN_DATES} dates.`)
+    onChange(all.slice(0, MAX_OPEN_DATES))
+  }
+  const sorted = [...dates].sort()
+  return (
+    <div>
+      <p className="mb-2 text-sm text-bear-muted">For a place that asks which dates suit you. You pick the ones to offer on the request.</p>
+      {sorted.length > 0 && (
+        <ul className="mb-3 flex flex-wrap gap-2">
+          {sorted.map((date) => (
+            <li key={date} className="flex items-center gap-1 rounded-lg bg-bear-bg3 py-1 pr-1 pl-3 text-sm">
+              {shortDate(date)}
+              <button type="button" className="grid size-7 place-items-center rounded text-bear-muted hover:text-bear-text" aria-label={`Remove ${shortDate(date)}`} onClick={() => onChange(dates.filter((x) => x !== date))}><X size={14} aria-hidden /></button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="grid items-end gap-3 sm:grid-cols-[1fr_auto]">
+        <Field label="Add a date" type="date" value={one} onChange={setOne} />
+        <button type="button" className="btn-plain" disabled={!one} onClick={() => {
+          add([one])
+          setOne('')
+        }}><Plus size={16} aria-hidden /> Add</button>
+      </div>
+      <div className="mt-3 grid items-end gap-3 sm:grid-cols-[1fr_1fr_1fr_auto]">
+        <Select label="Or every" value={day} onChange={setDay}>
+          {WEEKDAYS.map((name, i) => <option key={name} value={(i + 1) % 7}>{name}</option>)}
+        </Select>
+        <Field label="From" type="date" value={from} onChange={setFrom} />
+        <Field label="Until" type="date" value={until} onChange={setUntil} />
+        <button type="button" className="btn-plain" disabled={!from || !until || from > until} onClick={() => add(datesBetween(from, until).filter((d) => new Date(`${d}T12:00`).getDay() === Number(day)))}>
+          <Plus size={16} aria-hidden /> Add
+        </button>
+      </div>
+    </div>
   )
 }

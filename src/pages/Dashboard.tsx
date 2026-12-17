@@ -11,6 +11,7 @@ import { KINDS, myGig, rehearsalKind, type Kind } from '../utils/events'
 import type { BandGig, Gig, GigPayout, Inquiry, MyRequest, Rehearsal, Rsvp, RsvpResponse } from '../lib/types'
 import { shortDate, time, today } from '../utils/format'
 import { nextStep } from '../utils/nextStep'
+import { requestWhen } from '../utils/openDates'
 
 const ANSWER: Record<RsvpResponse, { label: string; tone: Tone }> = {
   pending: { label: 'Answer', tone: 'amber' },
@@ -65,7 +66,7 @@ export default function Dashboard() {
               </RowLink>
             )}
             {todo.map(({ i, next }) => (
-              <RowLink key={i.id} to={`/inquiries/${i.id}`} title={i.venue_name ?? i.subject ?? i.sender_name} subtitle={<>{i.sender_name} · {shortDate(i.proposed_date)}<span className="block text-bear-text">{next.text}</span></>}>
+              <RowLink key={i.id} to={`/inquiries/${i.id}`} title={i.venue_name ?? i.subject ?? i.sender_name} subtitle={<>{i.sender_name} · {requestWhen(i)}<span className="block text-bear-text">{next.text}</span></>}>
                 <Badge tone={next.step === 'remind' ? 'grey' : 'green'}>{next.step === 'remind' ? 'Remind' : 'Email'}</Badge>
               </RowLink>
             ))}

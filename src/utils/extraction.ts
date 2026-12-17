@@ -1,11 +1,13 @@
+import { addMonths, format, parseISO } from 'date-fns'
 import type { Inquiry } from '../lib/types'
+import { datesBetween } from './availability'
 
 /** What the form can be filled with. Empty fields are left out, so they never erase anything. */
 export type Extracted = Partial<
   Pick<
     Inquiry,
     | 'sender_name' | 'sender_email' | 'sender_phone' | 'organization' | 'proposed_date' | 'start_time' | 'end_time'
-    | 'venue_name' | 'venue_address' | 'offered_fee' | 'gig_type' | 'event_type' | 'occasion' | 'audience_size' | 'gig_size' | 'bring_pa' | 'notes'
+    | 'venue_name' | 'venue_address' | 'offered_fee' | 'gig_type' | 'event_type' | 'occasion' | 'audience_size' | 'gig_size' | 'bring_pa' | 'notes' | 'open_dates'
   >
 >
 
@@ -21,8 +23,31 @@ function realDate(v: unknown) {
   return date && !Number.isNaN(Date.parse(date)) && new Date(date).toISOString().startsWith(date) ? date : undefined
 }
 
+const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
+/** The most possible dates one request keeps. */
+export const MAX_OPEN_DATES = 120
+
+/**
+ * The dates a venue could have the band, when it asks which dates suit instead of naming one:
+ * the dates it lists, or else every listed weekday in the period (three months from the email when it names none).
+ * Only dates from the email on. Undefined when there are fewer than two.
+ */
+export function openDates(raw: Record<string, unknown>, sentOn: string): string[] | undefined {
+  const list = (v: unknown) => (Array.isArray(v) ? v : [])
+  const listed = list(raw.possible_dates).map(realDate).filter((d): d is string => Boolean(d) && d! >= sentOn)
+  let dates = [...new Set(listed)].sort()
+  const days = new Set(list(raw.weekdays).map((d) => WEEKDAYS.indexOf(String(d).toLowerCase())).filter((d) => d >= 0))
+  if (dates.length < 2 && days.size) {
+    const from = [realDate(raw.period_from), sentOn].filter((d): d is string => Boolean(d)).sort().at(-1)!
+    const latest = format(addMonths(parseISO(from), 6), 'yyyy-MM-dd')
+    const until = [realDate(raw.period_until) ?? format(addMonths(parseISO(from), 3), 'yyyy-MM-dd'), latest].sort()[0]
+    dates = datesBetween(from, until).filter((d) => days.has(parseISO(d).getDay()))
+  }
+  return dates.length >= 2 ? dates.slice(0, MAX_OPEN_DATES) : undefined
+}
+
 /** The AI's answer is a guess from outside text: keep only values the database accepts. */
-export function cleanExtraction(raw: Record<string, unknown>): { isRequest: boolean; outcome: Outcome; fields: Extracted } {
+export function cleanExtraction(raw: Record<string, unknown>, sentOn?: string): { isRequest: boolean; outcome: Outcome; fields: Extracted } {
   const size = amount(raw.audience_size)
   const all: Extracted = {
     sender_name: text(raw.organizer_name),
@@ -43,6 +68,9 @@ export function cleanExtraction(raw: Record<string, unknown>): { isRequest: bool
     bring_pa: raw.pa === 'band' ? true : raw.pa === 'venue' ? false : undefined,
     notes: text(raw.details),
   }
+  const open = sentOn ? openDates(raw, sentOn) : undefined
+  // An open request keeps its last possible date, so it stays open until then
+  if (open) Object.assign(all, { open_dates: open, proposed_date: open.at(-1) })
   return {
     isRequest: raw.is_gig_request === true,
     outcome: (matching(raw.outcome, /^(agreed|not_agreed)$/) as Outcome | undefined) ?? 'not_a_gig',

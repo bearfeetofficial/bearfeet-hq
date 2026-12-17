@@ -56,7 +56,7 @@ export interface ScanResult {
 /** The details according to the AI, and whether it thinks this is a gig request. */
 export async function readCandidate(c: InquiryCandidate): Promise<{ isRequest: boolean; filled: InquiryCandidate }> {
   const { isRequest, fields } = await readMessage({ text: c.raw_snippet!, sent_on: c.sent_on, from: `${c.sender_name} <${c.sender_email}>`, subject: c.subject ?? '' })
-  return { isRequest, filled: { ...c, proposed_date: null, start_time: null, end_time: null, offered_fee: null, ...fields } }
+  return { isRequest, filled: { ...c, proposed_date: null, open_dates: null, start_time: null, end_time: null, offered_fee: null, ...fields } }
 }
 
 /** Reads the next batch of emails and keeps the gig requests, with the details filled in by the AI. */

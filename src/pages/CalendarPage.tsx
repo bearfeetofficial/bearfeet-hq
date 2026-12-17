@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { addDays, addMonths, eachDayOfInterval, endOfMonth, endOfWeek, format, isSameMonth, parseISO, startOfMonth, startOfWeek } from 'date-fns'
-import { CalendarSearch, ChevronLeft, ChevronRight, Download, Plus } from 'lucide-react'
+import { CalendarSearch, ChevronLeft, ChevronRight, Download, EyeOff, Plus } from 'lucide-react'
 import { Link, NavLink } from 'react-router-dom'
 import { Doubles } from '../components/Doubles'
 import { RehearsalDoubles } from '../components/RehearsalDoubles'
@@ -13,13 +13,14 @@ import { useMe } from '../lib/auth'
 import { busyTimes, eventId, listEvents } from '../lib/bandCalendar'
 import { useCalendar } from '../lib/calendar'
 import { mailbox } from '../lib/gmailApi'
-import type { ScannedEmail } from '../lib/inquiries'
+import { markScanned, type ScannedEmail } from '../lib/inquiries'
 import { connectCalendar, connectGoogle, hasCalendar, isConnected, isGoogleConfigured, preloadGoogle } from '../lib/googleAuth'
 import { useRows, useRun } from '../lib/hooks'
 import type { BandGig, Gig, GigPayout, Inquiry, MemberBusy, Rehearsal } from '../lib/types'
 import { interval, overlaps, rulesOn } from '../utils/availability'
 import { KINDS, looksLikeCreation, looksLikeRehearsal, myGig, rehearsalKind, type Kind } from '../utils/events'
 import { longDate, shortDate, timeRange, today } from '../utils/format'
+import { isOpen } from '../utils/openDates'
 
 export type Tab = 'all' | 'gigs' | 'rehearsals'
 type View = 'list' | 'month'
@@ -104,10 +105,11 @@ export default function CalendarPage({ tab }: { tab: Tab }) {
       key: r.id, date: r.rehearsal_date, kind: rehearsalKind(r), title: r.title, place: r.location_name, hours: r.start_time ? timeRange(r.start_time, r.end_time) : 'All day',
       start: r.start_time ?? '', end: r.end_time, to: `/rehearsals/${r.id}`, past: r.rehearsal_date < now,
     })),
-    ...(inquiries.data ?? []).filter((i) => ['new', 'polling', 'ready_to_reply'].includes(i.status) && i.proposed_date >= now).map((i) => ({
-      key: i.id, date: i.proposed_date, kind: 'Request' as const, title: i.venue_name ?? i.subject ?? i.sender_name, place: 'Not confirmed yet', hours: timeRange(i.start_time, i.end_time),
-      start: i.start_time ?? '', to: `/inquiries/${i.id}`, past: false,
-    })),
+    // An open request is on the dates we offered, if any
+    ...(inquiries.data ?? []).filter((i) => ['new', 'polling', 'ready_to_reply'].includes(i.status)).flatMap((i) => (isOpen(i) ? i.offered_dates ?? [] : [i.proposed_date]).filter((d) => d >= now).map((date) => ({
+      key: `${i.id}-${date}`, date, kind: 'Request' as const, title: i.venue_name ?? i.subject ?? i.sender_name, place: isOpen(i) ? 'One of the dates we offered' : 'Not confirmed yet',
+      hours: timeRange(i.start_time, i.end_time), start: i.start_time ?? '', to: `/inquiries/${i.id}`, past: false,
+    }))),
     ...(events.data ?? []).filter((e) => !e.made && !known.has(e.id)).map((e) => ({
       key: e.id, date: e.date, kind: 'In Google' as const, title: e.title || 'No title', place: e.location ?? '', hours: e.start ? timeRange(e.start, e.end) : 'All day', start: e.start ?? '', to: '/calendar/import', past: e.date < now,
       badge: looksLikeCreation(e.title) ? { label: 'Creation day?', tone: 'grey' as const } : looksLikeRehearsal(e.title) ? { label: 'Rehearsal?', tone: 'grey' as const } : undefined,
@@ -232,9 +234,29 @@ function Row({ item, busy, showKind }: { item: Item; busy: string[]; showKind: b
       {item.badge && <Badge tone={item.badge.tone}>{item.badge.label}</Badge>}
     </span>
   )
+  if (item.kind === 'In Google') return <GoogleRow item={item} subtitle={subtitle} badges={badges} />
   return item.to
     ? <RowLink to={item.to} title={item.title} subtitle={subtitle}>{badges}</RowLink>
     : <div className="card flex items-center justify-between gap-3"><div className="min-w-0"><p className="truncate font-medium">{item.title}</p><p className="mt-0.5 text-sm text-bear-muted">{subtitle}</p></div>{badges}</div>
+}
+
+/** Something in the band's Google Calendar that isn't in the app: take it over, or hide it here. Google keeps it either way. */
+function GoogleRow({ item, subtitle, badges }: { item: Item; subtitle: ReactNode; badges: ReactNode }) {
+  const { run, busy } = useRun()
+  return (
+    <div className="card">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0"><p className="truncate font-medium">{item.title}</p><p className="mt-0.5 text-sm text-bear-muted">{subtitle}</p></div>
+        {badges}
+      </div>
+      <div className="mt-2 flex flex-wrap gap-4 text-sm">
+        <Link className="link inline-flex items-center gap-1" to="/calendar/import"><Download size={14} aria-hidden /> Take over</Link>
+        <button className="link inline-flex items-center gap-1" disabled={busy} onClick={() => run(() => markScanned([item.key], 'calendar_skip'), 'Hidden in the app. It stays in Google.')}>
+          <EyeOff size={14} aria-hidden /> Hide
+        </button>
+      </div>
+    </div>
+  )
 }
 
 function ListView({ items, tab, busyOn, shown, more }: { items: Item[]; tab: Tab; busyOn: (date: string, during?: Item) => string[]; shown: number; more: () => void }) {

@@ -22,6 +22,7 @@ Stay with the facts:
 - If the facts say the lineup is smaller than usual or includes a substitute, mention it in a relaxed, positive way.
 - If the facts list earlier gigs for this organizer, refer to the last one warmly in a few words.
 - If the facts name an attached file, say in a few words that it is attached.
+- When offering several dates, list them clearly in one sentence or a short list, with the weekday.
 - When declining, thank them, be clear that this date does not work, and leave the door open. Don't say which band member can't make it or why.
 
 If there is a <standard_reply>, it is the band's own fixed first email for this kind of request, and your reply is that email made personal:
@@ -74,7 +75,14 @@ Deno.serve(async (req) => {
     const blocked = answers.some((a) => a.member?.is_essential && a.response === 'unavailable')
     const availability = inquiry.status === 'accepted' ? 'The gig is confirmed' : inquiry.status === 'declined' || blocked ? 'We cannot play on this date'
       : answers.some((a) => a.response !== 'available' && a.response !== 'unavailable') ? 'Not known yet: we are still asking the band members' : playing.length ? 'The band is available' : 'We cannot play on this date'
-    const decision = {
+    const open = Array.isArray(inquiry.open_dates) && inquiry.open_dates.length > 0
+    const offered: string[] = (inquiry.offered_dates ?? []).map(weekday)
+    const decision = open ? {
+      info: offered.length ? 'They asked which dates suit us. Offer the dates in dates_we_offer and ask which one they prefer. Do not confirm a date yet.' : 'They asked which dates suit us. Thank them, say we would like to play and are checking which dates work, and that we get back to them soon.',
+      accept: 'They asked which dates suit us. Offer the dates in dates_we_offer and ask which one they prefer. Do not confirm a date yet.',
+      decline: 'None of the dates they asked about works for us. Thank them and leave the door open for later dates.',
+      answer: 'Answer their latest message in the conversation. We offered the dates in dates_we_offer; if they picked one of these, confirm that we note it and will get back to them to confirm.',
+    }[body.kind as string] : {
       info: 'This is the first answer. We are interested, and are asking the band members who is available. We get back to them once we know. Do not confirm or decline.',
       accept: 'We want to play this gig',
       decline: 'We cannot play this gig',
@@ -84,9 +92,10 @@ Deno.serve(async (req) => {
       band: band.band_name,
       sender_of_this_reply: members.data!.find((m) => m.id === me.data)?.name,
       decision,
-      band_availability: body.kind === 'answer' ? availability : undefined,
+      band_availability: body.kind === 'answer' && !open ? availability : undefined,
       organizer: inquiry.sender_name,
-      date: weekday(inquiry.proposed_date),
+      date: open ? 'Not fixed: they asked which dates suit us' : weekday(inquiry.proposed_date),
+      dates_we_offer: open && body.kind !== 'decline' ? offered : undefined,
       start_time: inquiry.start_time?.slice(0, 5) ?? 'unknown',
       end_time: inquiry.end_time?.slice(0, 5) ?? 'unknown',
       venue: inquiry.venue_name ?? 'unknown',

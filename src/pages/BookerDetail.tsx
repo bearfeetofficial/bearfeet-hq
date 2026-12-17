@@ -12,6 +12,7 @@ import { bookerHistory } from '../utils/bookers'
 import { BOOKER_KINDS, euro, shortDate, today } from '../utils/format'
 import { detectLanguage, type Language } from '../utils/language'
 import { contactAgainText } from '../utils/messageTemplates'
+import { requestWhen } from '../utils/openDates'
 
 export default function BookerDetail() {
   const { id } = useParams()
@@ -52,7 +53,7 @@ export default function BookerDetail() {
           {gigRows(history.upcoming)}
           {gigRows(history.played)}
           {otherRequests.map((i) => (
-            <RowLink key={i.id} to={`/inquiries/${i.id}`} title={i.venue_name ?? i.subject ?? 'Gig request'} subtitle={shortDate(i.proposed_date)}>
+            <RowLink key={i.id} to={`/inquiries/${i.id}`} title={i.venue_name ?? i.subject ?? 'Gig request'} subtitle={requestWhen(i)}>
               <InquiryBadge status={i.status} />
             </RowLink>
           ))}

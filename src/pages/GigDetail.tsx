@@ -6,6 +6,7 @@ import { Comments } from '../components/Comments'
 import { SetlistPicker } from '../components/SetlistPicker'
 import { Category, Empty, Field, Loading, MapLink, NumberField, PageHeader, Section, Select, TextArea } from '../components/ui'
 import { useMembers, useRows, useRun } from '../lib/hooks'
+import { markScanned } from '../lib/inquiries'
 import { db } from '../lib/supabase'
 import { fillTravel } from '../lib/travel'
 import type { Gig, GigPayout, Member, Setlist } from '../lib/types'
@@ -229,7 +230,10 @@ function GigEditor({ gig, payouts, members, reload }: { gig: Gig; payouts: GigPa
           }}>Move back to requests</button>
         )}
         <button type="button" className="btn-danger" disabled={busy} onClick={async () => {
-          if (window.confirm(`Delete "${gig.title}" and its payouts? This can't be undone.`) && (await run(() => db.remove('gigs', gig.id), 'Gig deleted'))) navigate('/gigs')
+          if (window.confirm(`Delete "${gig.title}" and its payouts? This can't be undone.`) && (await run(async () => {
+            if (gig.calendar_event_id) await markScanned([gig.calendar_event_id], 'calendar_skip') // came from Google: Google keeps it, don't offer it again
+            await db.remove('gigs', gig.id)
+          }, 'Gig deleted'))) navigate('/gigs')
         }}>Delete gig</button>
       </div>
     </form>

@@ -6,6 +6,7 @@ import { SetlistPicker, SetlistSongs } from '../components/SetlistPicker'
 import { Badge, Category, Empty, Field, Loading, MapLink, PageHeader, Section, Select, TextArea, type Tone } from '../components/ui'
 import { useMe } from '../lib/auth'
 import { useMembers, useRows, useRun } from '../lib/hooks'
+import { markScanned } from '../lib/inquiries'
 import { db } from '../lib/supabase'
 import type { Attendance, Member, Rehearsal } from '../lib/types'
 import { KINDS, rehearsalKind } from '../utils/events'
@@ -87,7 +88,10 @@ function Editor({ rehearsal, invited }: { rehearsal: Rehearsal; invited: string[
         <div className="mt-5 flex justify-between gap-2">
           <button className="btn-primary" disabled={busy}>Save</button>
           <button type="button" className="btn-danger" disabled={busy} onClick={async () => {
-            if (window.confirm(`Delete this ${r.kind === 'creation' ? 'creation day' : 'rehearsal'}? This can't be undone.`) && (await run(() => db.remove('rehearsals', r.id), 'Deleted'))) navigate('/rehearsals')
+            if (window.confirm(`Delete this ${r.kind === 'creation' ? 'creation day' : 'rehearsal'}? This can't be undone.`) && (await run(async () => {
+              if (r.calendar_event_id) await markScanned([r.calendar_event_id], 'calendar_skip') // Google keeps it; don't offer it again
+              await db.remove('rehearsals', r.id)
+            }, 'Deleted'))) navigate('/rehearsals')
           }}>Delete</button>
         </div>
       </form>

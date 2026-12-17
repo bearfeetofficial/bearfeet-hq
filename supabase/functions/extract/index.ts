@@ -30,6 +30,12 @@ gig_type:
 
 ${FIELDS}
 
+Some places don't name one date but ask which dates suit the band, for example "we have concerts every Wednesday and Friday, which dates in March or April work for you?" or "these Fridays are still free: ...". Then leave date null and fill in:
+- possible_dates: every date the message offers or lists as still free, as yyyy-mm-dd. Empty when it names no dates, and also when it names only one date (that one goes in date).
+- weekdays: the days of the week they put on concerts, when they ask for any date on those days, in English and lowercase. Empty otherwise.
+- period_from and period_until: the first and last day of the period they ask about, as yyyy-mm-dd, such as 2027-03-01 and 2027-04-30 for "March and April". Null when they don't say.
+For a request with one date, possible_dates and weekdays are empty and the period is null.
+
 ${OUTSIDER}`
 
 const PAST_GIG = `You read old email conversations of a band, to build a list of the concerts they played and who booked them. A person checks it afterwards. Conversations are mostly in Dutch, French or English. Messages marked "the band" were written by the band itself.
@@ -91,7 +97,15 @@ const object = (properties: Record<string, unknown>) => ({ type: 'object', prope
 const contact = object(Object.fromEntries(['name', 'email', 'phone', 'organization', 'website', 'address', 'notes'].map((k) => [k, text()])))
 
 const KINDS = {
-  request: { system: REQUEST, schema: object({ is_gig_request: { type: 'boolean' }, gig_type: { type: 'string', enum: ['wedding', 'event', 'unknown'] }, ...details }) },
+  request: {
+    system: REQUEST,
+    schema: object({
+      is_gig_request: { type: 'boolean' }, gig_type: { type: 'string', enum: ['wedding', 'event', 'unknown'] }, ...details,
+      possible_dates: { type: 'array', items: { type: 'string' } },
+      weekdays: { type: 'array', items: { type: 'string', enum: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] } },
+      period_from: text('yyyy-mm-dd'), period_until: text('yyyy-mm-dd'),
+    }),
+  },
   past_gig: { system: PAST_GIG, schema: object({ outcome: { type: 'string', enum: ['agreed', 'not_agreed', 'not_a_gig'] }, ...details }) },
   calendar: { system: CALENDAR, schema: object({ outcome: { type: 'string', enum: ['agreed', 'not_agreed', 'not_a_gig'] }, ...details }) },
   contacts: { system: CONTACTS, schema: object({ contacts: { type: 'array', items: contact } }) },

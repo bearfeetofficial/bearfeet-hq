@@ -7,7 +7,7 @@ const ask = (body: Record<string, unknown>) =>
 
 /** Lets the AI read a message, or a whole past conversation, and return the gig details in it. */
 export async function readMessage(message: { text: string; sent_on: string; from?: string; subject?: string; kind?: 'past_gig' | 'calendar' }) {
-  return cleanExtraction(await ask(message))
+  return cleanExtraction(await ask(message), message.kind ? undefined : message.sent_on.slice(0, 10))
 }
 
 /** Lets the AI sort out a contact list that isn't a neat table. */

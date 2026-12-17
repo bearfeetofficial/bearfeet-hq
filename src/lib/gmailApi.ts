@@ -165,6 +165,8 @@ function toCandidate(message: GmailMessage, account: string): InquiryCandidate {
     subject: subject || null,
     raw_snippet: body.slice(0, 6000),
     proposed_date: parsed.date,
+    open_dates: null,
+    offered_dates: null,
     start_time: parsed.startTime,
     end_time: parsed.endTime,
     venue_name: null,

@@ -2,6 +2,7 @@ import type { Inquiry, Member, Rsvp } from '../lib/types'
 import { conversation } from './conversation'
 import { today } from './format'
 import { judgeLineup, minimumFor } from './lineup'
+import { isOpen } from './openDates'
 
 /** What the booking manager should do next for a request. */
 export interface NextStep {
@@ -16,6 +17,11 @@ export function nextStep(inquiry: Inquiry, allRsvps: Rsvp[], members: Member[], 
   if (inquiry.status === 'archived' || inquiry.proposed_date < today()) return null
   const talk = conversation(inquiry)
   if (talk?.state === 'replied') return { step: 'answer', text: 'They replied' }
+  // No date yet, so nobody to ask: offer dates, and wait until they pick one
+  if (isOpen(inquiry)) {
+    const waiting = ['new', 'polling', 'ready_to_reply'].includes(inquiry.status) && !inquiry.last_sent_at && !inquiry.settled_at
+    return waiting ? { step: 'first', text: 'Offer them dates' } : null
+  }
 
   const rsvps = allRsvps.filter((r) => r.inquiry_id === inquiry.id)
   const open = ['new', 'polling', 'ready_to_reply'].includes(inquiry.status)
@@ -42,6 +48,7 @@ export type ReplyKind = 'info' | 'accept' | 'decline' | 'answer'
 export function suggestedReply(inquiry: Inquiry, step: NextStep | null, verdict: string): ReplyKind {
   if (step?.step === 'answer') return 'answer'
   if (inquiry.status === 'declined') return 'decline'
+  if (isOpen(inquiry)) return 'info' // offer dates
   if (inquiry.status === 'accepted') return 'accept'
   if (verdict === 'waiting' || (inquiry.gig_type === 'wedding' && !inquiry.last_sent_at)) return 'info'
   return ['impossible', 'too_few'].includes(verdict) ? 'decline' : 'accept'

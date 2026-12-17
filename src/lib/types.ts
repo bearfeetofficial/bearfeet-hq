@@ -60,6 +60,10 @@ export interface Inquiry {
   /** Only for saving: the database moves it to inquiry_messages, so reading gives null. */
   raw_snippet: string | null
   proposed_date: string
+  /** An open request: the dates they could have us. Null when they asked for one date. */
+  open_dates: string[] | null
+  /** The dates we offer them, for an open request. */
+  offered_dates: string[] | null
   start_time: string | null
   end_time: string | null
   venue_name: string | null

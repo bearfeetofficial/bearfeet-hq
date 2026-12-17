@@ -143,6 +143,14 @@ async function handle(req, url, body) {
       const title = body.text.match(/^Event: (.*)/)[1]
       return { outcome: /verjaardag/i.test(title) ? 'not_a_gig' : /optie/i.test(title) ? 'not_agreed' : 'agreed', organizer_name: 'An Peeters', phone: '0470 11 22 33', organizer_email: 'made.up@example.test', venue_name: title.split(' - ')[0], fee: 600, occasion: 'public', start_time: '20:00' }
     }
+    if (/every wednesday|elke woensdag/i.test(body.text)) {
+      // A place that asks which dates suit the band
+      return {
+        is_gig_request: true, gig_type: 'event', organizer_name: 'Pub De Kroon', organizer_email: 'kroon@example.test', phone: null, organization: 'De Kroon', date: null, start_time: '21:00', end_time: '23:00',
+        venue_name: 'De Kroon', venue_address: 'Markt 3, Leuven', fee: 300, event_type: 'caféconcert', occasion: 'public', audience_size: null, gig_size: 'small', pa: 'venue', details: null,
+        possible_dates: [], weekdays: ['wednesday', 'friday'], period_from: '2027-03-01', period_until: '2027-04-30',
+      }
+    }
     return {
       is_gig_request: true, outcome: 'not_agreed', gig_type: 'wedding', organizer_name: 'Sofie Maes', organizer_email: 'sofie@example.test', phone: '0470 00 00 00', organization: 'VZW Voorbeeld',
       date: '2027-06-12', start_time: '20:00', end_time: null, venue_name: 'De Schuur', venue_address: 'Dorpsstraat 1, Gent', fee: 750,
